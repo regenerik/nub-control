@@ -28,6 +28,9 @@ export type Slot = {
   until: string;
   type: string;
   status: string;
+  randomTime?: boolean;
+  postponeReason?: string;
+  postponeNotes?: string;
 };
 export type Schedule = {
   period?: "day" | "week" | "month";

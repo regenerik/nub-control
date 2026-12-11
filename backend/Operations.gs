@@ -98,6 +98,25 @@ function dispatch_(db, q) {
     return true;
   }
   if (q.action === "view") return view_(db, u, month_(p.month));
+  if(q.action==="postpone"){
+    ensure_(staff,"Acceso denegado");
+    const slot=db.get("slot",p.id),now=nowLocal_();
+    ensure_(slot&&["Pendiente","Vencido"].includes(slotState_(slot,now)),"El control ya fue atendido");
+    const reason=choice_(p.reason,["Ocasión especial","Vacaciones","Otro"]);
+    const notes=txt_(p.notes,500);
+    db.put("slot",slot.id,Object.assign({},slot,{status:"Reprogramado",postponeReason:reason,postponeNotes:notes,postponedBy:u.id}));
+    const next=new Date(now.slice(0,10)+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);
+    const schedule=db.get("schedule",slot.schedule);
+    for(let i=0;i<366;i++){
+      const day=next.toISOString().slice(0,10);
+      if(!unavailable_(db,slot.barber,day)&&(!schedule||schedule.days.includes(next.getUTCDay())))break;
+      next.setUTCDate(next.getUTCDate()+1);
+    }
+    ensure_(!unavailable_(db,slot.barber,next.toISOString().slice(0,10))&&(!schedule||schedule.days.includes(next.getUTCDay())),"No hay un día disponible para reprogramar");
+    const replacement=uid_();
+    db.put("slot",replacement,{schedule:slot.schedule,date:next.toISOString().slice(0,10),time:slot.time,until:slot.until,type:slot.type,barber:slot.barber,status:"",randomTime:slot.randomTime,replaces:slot.id});
+    return true;
+  }
   if (q.action === "report") {
     ensure_(staff, "Acceso denegado");
     const old = p.id && db.get("report", p.id);
@@ -109,7 +128,7 @@ function dispatch_(db, q) {
     const slot = p.slot && db.get("slot", p.slot);
     if (p.slot)
       ensure_(
-        slot && slotState_(slot, nowLocal_()) === "Pendiente" && !old,
+        slot && ["Pendiente","Vencido"].includes(slotState_(slot, nowLocal_())) && !old,
         "El turno ya no está disponible",
       );
     const barber = barber_(db, old?.barber || slot?.barber || p.barber);
@@ -122,7 +141,7 @@ function dispatch_(db, q) {
         !unavailable_(db, barber.id, slot.date),
         "Ausencia o día no laborable",
       );
-    const date = date_(old?.date || slot?.date || p.date),
+    const date = date_(old?.date || (slot ? nowLocal_().slice(0,10) : p.date)),
       type = old?.type || slot?.type || p.type;
     ensure_(date <= nowLocal_().slice(0, 10), "Fecha futura");
     open_(db, barber.id, date.slice(0, 7));
@@ -435,8 +454,12 @@ function view_(db, u, m) {
     slots: staff
       ? db
           .list("slot")
-          .filter((x) => x.date.startsWith(m))
-          .map((x) => Object.assign({}, x, { status: slotState_(x, now) }))
+          .filter((x) => x.date.startsWith(m) || ["Pendiente","Vencido"].includes(slotState_(x,now)))
+          .map((x) => {
+            const state=slotState_(x,now),schedule=db.get("schedule",x.schedule);
+            const randomTime=x.randomTime ?? !schedule?.fixed?.length;
+            return Object.assign({},x,{status:state,randomTime,time:state==="Programado"&&randomTime?"":x.time,until:state==="Programado"&&randomTime?"":x.until});
+          })
       : [],
     users: admin
       ? db.list("user").map((x) =>

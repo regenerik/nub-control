@@ -104,7 +104,7 @@ export function ReportForm({
           <input
             type="date"
             name="date"
-            defaultValue={old?.date || slot?.date || d.now.slice(0, 10)}
+            defaultValue={old?.date || d.now.slice(0, 10)}
             max={d.now.slice(0, 10)}
             readOnly={!!slot || !!old}
             required

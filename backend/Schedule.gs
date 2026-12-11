@@ -172,6 +172,7 @@ function generate_(db, date, random, currentTime) {
             type: rule.type,
             barber,
             status: "",
+            randomTime: !rule.fixed.length,
           }),
         );
       }
@@ -186,17 +187,11 @@ function tick_() {
       day = now.slice(0, 10);
     db.action = "Programación automática";
     generate_(db, day, Math.random, now.slice(11));
-    for (const s of db
-      .list("slot")
-      .filter(
-        (s) => s.date === day && !s.status && unavailable_(db, s.barber, day),
-      ))
-      db.put("slot", s.id, Object.assign({}, s, { status: "Cancelado" }));
     db.commit();
     let budget = 20;
     for (const s of db
       .list("slot")
-      .filter((s) => slotState_(s, now) === "Pendiente")) {
+      .filter((s) => ["Pendiente","Vencido"].includes(slotState_(s, now)))) {
       for (const device of db.list("device")) {
         const u = db.get("user", device.user),
           key = s.id + "/" + device.id;

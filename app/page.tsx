@@ -22,6 +22,7 @@ export default function Page() {
     [tab, T] = useState("Resumen"),
     [message, msg] = useState(""),
     [busy, Q] = useState(false),
+    [loggingOut,setLoggingOut]=useState(false),
     [form, F] = useState<{ old?: Report; slot?: Slot } | null>(null);
   const [decision,setDecision]=useState<{title:string;needsReason:boolean;resolve:(value:string|null)=>void}|null>(null);
   const dialog=useRef<HTMLDialogElement>(null);
@@ -79,7 +80,7 @@ export default function Page() {
         Notification.permission === "granted"
       ) {
         const pending = data.slots.filter(
-          (s) => s.status === "Pendiente" && !seen.current.has(s.id),
+          (s) => ["Pendiente","Vencido"].includes(s.status) && !seen.current.has(s.id),
         );
         pending.forEach((s) => seen.current.add(s.id));
         if (pending.length && "serviceWorker" in navigator) {
@@ -108,7 +109,7 @@ export default function Page() {
   useEffect(() => {
     void reload();
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && !ongoing.current)
+      if (!ongoing.current)
         void reload();
     }, 60000);
     return () => {
@@ -168,7 +169,7 @@ export default function Page() {
     F(null);
     msg("");
   };
-  const toast = session && busy ? <div className="app-toast" role="status"><span className="spinner" aria-hidden="true"/>Guardando…</div> : message && (
+  const toast = session && busy ? <div className="app-toast" role="status"><span className="spinner" aria-hidden="true"/>{loggingOut?"Cerrando sesión…":"Guardando…"}</div> : message && (
     <div role="status" className="app-toast">
       {message}
       <button
@@ -247,7 +248,7 @@ export default function Page() {
     );
   const staff = d.user.role !== "Barbero",
     admin = d.user.role === "Administrador",
-    pending = d.slots.filter((s) => s.status === "Pendiente").length;
+    pending = d.slots.filter((s) => ["Pendiente","Vencido"].includes(s.status)).length;
   return (
     <>
       <div className="mast">
@@ -255,6 +256,7 @@ export default function Page() {
         <button
           className="quiet"
           onClick={async () => {
+            Q(true);setLoggingOut(true);
             try {
               await api("logout");
               end();
@@ -262,7 +264,7 @@ export default function Page() {
               msg(
                 "No se pudo cerrar la sesión en el servidor. Volvé a intentar.",
               );
-            }
+            } finally {Q(false);setLoggingOut(false);}
           }}
         >
           Cerrar sesión
@@ -329,11 +331,12 @@ export default function Page() {
             ) : tab === "Resumen" ? (
               <Overview d={d} />
             ) : tab === "Historial" ? (
-              <History
+              <><History
                 d={d}
                 edit={(r) => F({ old: r })}
                 invalidate={(r)=>{void mutate("invalidate",{id:r.id})}}
               />
+              {staff&&<section><h2>Controles programados</h2>{d.slots.filter(s=>s.status!=="Completado").map(s=><article key={s.id}>{fmtDate(s.date)} · {typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name} · {s.status}{s.postponeReason&&<p>{s.postponeReason} · {s.postponeNotes}</p>}</article>)}</section>}</>
             ) : tab === "Administración" && admin ? (
               <Admin d={d} month={month} mutate={mutate} />
             ) : staff ? (
@@ -353,6 +356,9 @@ export default function Page() {
                     Habilitar avisos
                   </button>
                 </div>
+                <h2>Próximos hoy</h2>
+                <p>{pending} controles sin cumplir</p>
+                {d.slots.filter(s=>s.date===d.now.slice(0,10)&&s.status==="Programado").map(s=><article key={s.id}><b>{typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name}</b><p>{s.randomTime?"Hoy en algún horario del día":s.time}</p></article>)}
                 <h2>Agenda de controles</h2>
                 {!d.slots.length && (
                   <p className="empty">
@@ -370,7 +376,7 @@ export default function Page() {
                     <article className="row" key={s.id}>
                       <div>
                         <small>
-                          {fmtDate(s.date)} · {s.time}–{s.until}
+                          {fmtDate(s.date)} · {s.status==="Programado"&&s.randomTime?"Horario aleatorio":s.time+"–"+s.until}
                         </small>
                         <b>
                           {typeName(d, s.type)} ·{" "}
@@ -378,9 +384,10 @@ export default function Page() {
                         </b>
                       </div>
                       <span>{s.status}</span>
-                      {s.status === "Pendiente" && (
+                      {["Pendiente","Vencido"].includes(s.status) && (
                         <button onClick={() => F({ slot: s })}>Evaluar</button>
                       )}
+                      {["Pendiente","Vencido"].includes(s.status)&&<details><summary>No se pudo realizar por ausencia del barbero</summary><form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);await mutate("postpone",{id:s.id,reason:f.get("reason"),notes:f.get("notes")});}}><label>Motivo<select name="reason"><option>Ocasión especial</option><option>Vacaciones</option><option>Otro</option></select></label><label>Descripción<input name="notes" required maxLength={500}/></label><button>Reprogramar</button></form></details>}
                       {admin &&
                         ["Pendiente", "Programado", "Vencido"].includes(
                           s.status,
