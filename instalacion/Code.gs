@@ -457,6 +457,14 @@ function dispatch_(db, q) {
     });
     return true;
   }
+  if(q.action==="testPush"){
+    ensure_(staff,"Acceso denegado");
+    const device=db.get("device",digest_(txt_(p.endpoint,2048)));
+    ensure_(device?.active && device.user===u.id && device.session===digest_(q.token) && device.version===u.version,"Habilitá los avisos nuevamente en este dispositivo");
+    const status=sendPush_(device.subscription,{id:"prueba"});
+    ensure_(status>=200&&status<300,"El servicio de notificaciones rechazó la prueba ("+status+")");
+    return true;
+  }
   if (q.action === "logout") {
     for (const device of db
       .list("device")
@@ -554,7 +562,7 @@ function dispatch_(db, q) {
   }
   ensure_(admin, "Acceso denegado");
   const creation = !p.id && ["user", "schedule"].includes(q.action);
-  const automaticReasons={plan:"Actualización de facturación y jornadas",close:"Aprobación del cierre",reopen:"Reapertura del mes",rule:"Actualización de reglas",photo:p.file?"Carga de fotografía":"Eliminación de fotografía"};
+  const automaticReasons={deleteSchedule:"Eliminación de programación",plan:"Actualización de facturación y jornadas",close:"Aprobación del cierre",reopen:"Reapertura del mes",rule:"Actualización de reglas",photo:p.file?"Carga de fotografía":"Eliminación de fotografía"};
   db.reason = Object.prototype.hasOwnProperty.call(automaticReasons,q.action)?automaticReasons[q.action]:creation
     ? q.action === "user"
       ? "Alta de usuario"
@@ -708,6 +716,14 @@ function dispatch_(db, q) {
       PropertiesService.getScriptProperties().setProperty("TIME_ZONE", zone);
       break;
     }
+    case "deleteSchedule": {
+      const schedule=db.get("schedule",p.id),now=nowLocal_();
+      ensure_(schedule&&!schedule.deleted,"Programación inexistente");
+      db.put("schedule",schedule.id,Object.assign({},schedule,{active:false,deleted:true}));
+      for(const slot of db.list("slot").filter(s=>s.schedule===schedule.id&&!s.status&&s.date+"T"+s.time>now))
+        db.put("slot",slot.id,Object.assign({},slot,{status:"Cancelado",cancelReason:"Programación eliminada"}));
+      break;
+    }
     case "schedule":
       saveSchedule_(db, p);
       break;
@@ -837,7 +853,7 @@ function view_(db, u, m) {
           }),
         )
       : [],
-    schedules: admin ? db.list("schedule") : [],
+    schedules: admin ? db.list("schedule").filter(s=>!s.deleted) : [],
     absences: admin ? db.list("absence") : [],
     images: admin ? db.list("image") : [],
     audit: admin
@@ -926,7 +942,7 @@ function sendPush_(sub, slot) {
     data: {
       slot: slot.id,
       title: "NUB Control",
-      body: "Hay un control pendiente. Abrí la agenda para ver el detalle.",
+      body: slot.id==="prueba"?"Este es un aviso de prueba de NUB Control.":"Hay un control pendiente. Abrí la agenda para ver el detalle.",
     },
   });
   const encrypted = NubCrypto.encryptPush(
@@ -1217,7 +1233,15 @@ function saveSchedule_(db, p) {
   );
   const barbers = Array.from(new Set(p.barbers));
   barbers.forEach((id) => barber_(db, id));
-  if (p.id) ensure_(db.get("schedule", p.id), "Programación inexistente");
+  if (p.id) {
+    const existing=db.get("schedule",p.id);
+    ensure_(existing&&!existing.deleted,"Programación inexistente");
+    const now=nowLocal_();
+    for(const slot of db.list("slot").filter(s=>s.schedule===p.id&&!s.status&&s.date+"T"+s.time>now))
+      db.put("slot",slot.id,Object.assign({},slot,{status:"Cancelado",cancelReason:"Programación editada"}));
+    const key=p.id+"/"+now.slice(0,10);
+    if(db.get("generated",key))db.put("generated",key,{date:now.slice(0,10),reset:true});
+  }
   db.put("schedule", p.id || uid_(), {
     type,
     period,
@@ -1254,13 +1278,16 @@ function calendarPeriod_(date, period) {
   return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
 }
 function quantityToday_(rule, date, group, db, random) {
-  if (!rule.period || rule.period === "day") return rule.count;
+  if (!rule.period || rule.period === "day") {
+    const existing=db.list("slot").filter(s=>s.schedule===rule.id&&s.date===date&&s.status!=="Cancelado"&&s.status!=="Reprogramado"&&(!rule.each||s.barber===group[0].id));
+    return Math.max(0,rule.count-existing.length);
+  }
   const [first, last] = calendarPeriod_(date, rule.period);
   const used = db
     .list("slot")
     .filter(
       (s) =>
-        s.schedule === rule.id &&
+        s.schedule === rule.id && s.status !== "Cancelado" && s.status !== "Reprogramado" &&
         s.date >= first &&
         s.date <= last &&
         (!rule.each || s.barber === group[0].id),
@@ -1292,7 +1319,7 @@ function generate_(db, date, random, currentTime) {
     .list("schedule")
     .filter((s) => s.active && s.days.includes(day))) {
     const key = rule.id + "/" + date;
-    if (db.get("generated", key)) continue;
+    if (db.get("generated", key) && !db.get("generated",key).reset) continue;
     const barbers = db
       .list("user")
       .filter(

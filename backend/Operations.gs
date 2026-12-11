@@ -89,6 +89,14 @@ function dispatch_(db, q) {
     });
     return true;
   }
+  if(q.action==="testPush"){
+    ensure_(staff,"Acceso denegado");
+    const device=db.get("device",digest_(txt_(p.endpoint,2048)));
+    ensure_(device?.active && device.user===u.id && device.session===digest_(q.token) && device.version===u.version,"Habilitá los avisos nuevamente en este dispositivo");
+    const status=sendPush_(device.subscription,{id:"prueba"});
+    ensure_(status>=200&&status<300,"El servicio de notificaciones rechazó la prueba ("+status+")");
+    return true;
+  }
   if (q.action === "logout") {
     for (const device of db
       .list("device")
@@ -186,7 +194,7 @@ function dispatch_(db, q) {
   }
   ensure_(admin, "Acceso denegado");
   const creation = !p.id && ["user", "schedule"].includes(q.action);
-  const automaticReasons={plan:"Actualización de facturación y jornadas",close:"Aprobación del cierre",reopen:"Reapertura del mes",rule:"Actualización de reglas",photo:p.file?"Carga de fotografía":"Eliminación de fotografía"};
+  const automaticReasons={deleteSchedule:"Eliminación de programación",plan:"Actualización de facturación y jornadas",close:"Aprobación del cierre",reopen:"Reapertura del mes",rule:"Actualización de reglas",photo:p.file?"Carga de fotografía":"Eliminación de fotografía"};
   db.reason = Object.prototype.hasOwnProperty.call(automaticReasons,q.action)?automaticReasons[q.action]:creation
     ? q.action === "user"
       ? "Alta de usuario"
@@ -340,6 +348,14 @@ function dispatch_(db, q) {
       PropertiesService.getScriptProperties().setProperty("TIME_ZONE", zone);
       break;
     }
+    case "deleteSchedule": {
+      const schedule=db.get("schedule",p.id),now=nowLocal_();
+      ensure_(schedule&&!schedule.deleted,"Programación inexistente");
+      db.put("schedule",schedule.id,Object.assign({},schedule,{active:false,deleted:true}));
+      for(const slot of db.list("slot").filter(s=>s.schedule===schedule.id&&!s.status&&s.date+"T"+s.time>now))
+        db.put("slot",slot.id,Object.assign({},slot,{status:"Cancelado",cancelReason:"Programación eliminada"}));
+      break;
+    }
     case "schedule":
       saveSchedule_(db, p);
       break;
@@ -469,7 +485,7 @@ function view_(db, u, m) {
           }),
         )
       : [],
-    schedules: admin ? db.list("schedule") : [],
+    schedules: admin ? db.list("schedule").filter(s=>!s.deleted) : [],
     absences: admin ? db.list("absence") : [],
     images: admin ? db.list("image") : [],
     audit: admin

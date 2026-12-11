@@ -45,7 +45,15 @@ function saveSchedule_(db, p) {
   );
   const barbers = Array.from(new Set(p.barbers));
   barbers.forEach((id) => barber_(db, id));
-  if (p.id) ensure_(db.get("schedule", p.id), "Programación inexistente");
+  if (p.id) {
+    const existing=db.get("schedule",p.id);
+    ensure_(existing&&!existing.deleted,"Programación inexistente");
+    const now=nowLocal_();
+    for(const slot of db.list("slot").filter(s=>s.schedule===p.id&&!s.status&&s.date+"T"+s.time>now))
+      db.put("slot",slot.id,Object.assign({},slot,{status:"Cancelado",cancelReason:"Programación editada"}));
+    const key=p.id+"/"+now.slice(0,10);
+    if(db.get("generated",key))db.put("generated",key,{date:now.slice(0,10),reset:true});
+  }
   db.put("schedule", p.id || uid_(), {
     type,
     period,
@@ -82,13 +90,16 @@ function calendarPeriod_(date, period) {
   return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
 }
 function quantityToday_(rule, date, group, db, random) {
-  if (!rule.period || rule.period === "day") return rule.count;
+  if (!rule.period || rule.period === "day") {
+    const existing=db.list("slot").filter(s=>s.schedule===rule.id&&s.date===date&&s.status!=="Cancelado"&&s.status!=="Reprogramado"&&(!rule.each||s.barber===group[0].id));
+    return Math.max(0,rule.count-existing.length);
+  }
   const [first, last] = calendarPeriod_(date, rule.period);
   const used = db
     .list("slot")
     .filter(
       (s) =>
-        s.schedule === rule.id &&
+        s.schedule === rule.id && s.status !== "Cancelado" && s.status !== "Reprogramado" &&
         s.date >= first &&
         s.date <= last &&
         (!rule.each || s.barber === group[0].id),
@@ -120,7 +131,7 @@ function generate_(db, date, random, currentTime) {
     .list("schedule")
     .filter((s) => s.active && s.days.includes(day))) {
     const key = rule.id + "/" + date;
-    if (db.get("generated", key)) continue;
+    if (db.get("generated", key) && !db.get("generated",key).reset) continue;
     const barbers = db
       .list("user")
       .filter(

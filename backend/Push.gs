@@ -53,7 +53,7 @@ function sendPush_(sub, slot) {
     data: {
       slot: slot.id,
       title: "NUB Control",
-      body: "Hay un control pendiente. Abrí la agenda para ver el detalle.",
+      body: slot.id==="prueba"?"Este es un aviso de prueba de NUB Control.":"Hay un control pendiente. Abrí la agenda para ver el detalle.",
     },
   });
   const encrypted = NubCrypto.encryptPush(

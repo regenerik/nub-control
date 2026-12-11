@@ -53,9 +53,8 @@ export function Schedules({
               : "Todos los barberos activos"}
           </small>
         </div>
-        <button className="quiet" onClick={() => setEditing(s.id)}>
-          Editar
-        </button>
+        <div className="actions"><button className="quiet" onClick={() => setEditing(s.id)}>Editar</button>
+        <button className="quiet" onClick={()=>void mutate("deleteSchedule",{id:s.id})}>Eliminar</button></div>
       </article>
     ));
   }

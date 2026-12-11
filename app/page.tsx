@@ -71,7 +71,7 @@ export default function Page() {
       if (deep.current) {
         const slot = data.slots.find((s) => s.id === deep.current);
         T("Agenda");
-        if (slot?.status === "Pendiente") F({ slot });
+        if (slot && ["Pendiente","Vencido"].includes(slot.status)) F({ slot });
         deep.current = "";
       }
       if (
@@ -82,11 +82,12 @@ export default function Page() {
         const pending = data.slots.filter(
           (s) => ["Pendiente","Vencido"].includes(s.status) && !seen.current.has(s.id),
         );
-        pending.forEach((s) => seen.current.add(s.id));
+        
         if (pending.length && "serviceWorker" in navigator) {
           const reg = await navigator.serviceWorker.getRegistration();
-          for (const s of pending.slice(0, 3))
-            await reg?.showNotification(typeName(data, s.type), {
+          for (const s of pending.slice(0, 3)) {
+            if (!reg) break;
+            await reg.showNotification(typeName(data, s.type), {
               body:
                 (data.results.find((x) => x.id === s.barber)?.name || "") +
                 " · " +
@@ -96,6 +97,8 @@ export default function Page() {
               tag: s.id,
               data: { slot: s.id },
             });
+            seen.current.add(s.id);
+          }
         }
       }
       return true;
@@ -142,7 +145,7 @@ export default function Page() {
     if (ongoing.current) return false;
     ongoing.current = true;
     const needsReason=action==="cancel"||action==="invalidate";
-    const titles:Record<string,string>={cancel:"Cancelar el control programado",invalidate:"Invalidar el reporte",close:"Aprobar el cierre mensual",reopen:"Reabrir el mes"};
+    const titles:Record<string,string>={deleteSchedule:"Eliminar la programación y cancelar sus controles futuros",cancel:"Cancelar el control programado",invalidate:"Invalidar el reporte",close:"Aprobar el cierre mensual",reopen:"Reabrir el mes"};
     const title=titles[action]||(action==="photo"&&!data.file?"Eliminar la fotografía":action==="report"&&data.id?"Guardar la corrección y recalcular el mes":action==="user"&&data.id?"Guardar los cambios del usuario":"");
     if(title){
       const response=await new Promise<string|null>(resolve=>setDecision({title,needsReason,resolve}));
@@ -355,6 +358,14 @@ export default function Page() {
                   >
                     Habilitar avisos
                   </button>
+                  <button className="quiet" onClick={async()=>{try{
+                    const reg=await navigator.serviceWorker.getRegistration();
+                    if(!("Notification" in window)||Notification.permission!=="granted"||!reg)throw Error("Primero habilitá los avisos en este dispositivo.");
+                    const subscription=await reg.pushManager?.getSubscription();
+                    if(!subscription)throw Error("Habilitá los avisos nuevamente en este dispositivo.");
+                    await api("testPush",{endpoint:subscription.endpoint});
+                    msg("Prueba enviada. Revisá las notificaciones de tu computadora.");
+                  }catch(e){msg((e as Error).message)}}}>Probar aviso</button>
                 </div>
                 <h2>Próximos hoy</h2>
                 <p>{pending} controles sin cumplir</p>
