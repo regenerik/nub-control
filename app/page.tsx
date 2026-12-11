@@ -26,6 +26,11 @@ export default function Page() {
     [form, F] = useState<{ old?: Report; slot?: Slot } | null>(null);
   const [decision,setDecision]=useState<{title:string;needsReason:boolean;resolve:(value:string|null)=>void}|null>(null);
   const dialog=useRef<HTMLDialogElement>(null);
+  const [notificationHelp, setNotificationHelp] = useState(false);
+  const helpDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (notificationHelp) helpDialog.current?.showModal();
+  }, [notificationHelp]);
   useEffect(()=>{if(decision)dialog.current?.showModal()},[decision]);
   useEffect(()=>{if(!message)return;const timer=setTimeout(()=>msg(""),5500);return ()=>clearTimeout(timer)},[message]);
   const firstLoad = useRef(true),
@@ -367,7 +372,25 @@ export default function Page() {
                     await api("testPush",{endpoint:subscription.endpoint});
                     msg("Prueba enviada. Revisá las notificaciones de tu computadora.");
                   }catch(e){msg((e as Error).message)}}}>Probar aviso</button>
+                  <button className="quiet" type="button" aria-label="Ayuda para configurar las notificaciones" onClick={() => setNotificationHelp(true)}>?</button>
                 </div>
+                {notificationHelp && (
+                  <dialog ref={helpDialog} aria-labelledby="notification-help-title" onCancel={(e) => { e.preventDefault(); setNotificationHelp(false); }}>
+                    <div className="notification-help">
+                      <h2 id="notification-help-title">Activar notificaciones en Windows</h2>
+                      <ol>
+                        <li>En Windows, abrí <b>Configuración → Sistema → Notificaciones</b> o <b>Notificaciones y acciones</b>.</li>
+                        <li>Activá las notificaciones y buscá <b>Google Chrome</b> en la lista de aplicaciones.</li>
+                        <li>Entrá en Google Chrome y activá los <b>banners</b>, el centro de notificaciones y el sonido.</li>
+                        <li>Desactivá <b>No molestar</b> o el <b>Asistente de concentración</b> si está activado.</li>
+                        <li>En Chrome, hacé clic en el ícono junto a la dirección de NUB Control y permití <b>Notificaciones</b>.</li>
+                        <li>Volvé a esta agenda, pulsá <b>Habilitar avisos</b> y después <b>Probar aviso</b>.</li>
+                      </ol>
+                      <p>Si el cartel no aparece, revisá el centro de notificaciones de Windows.</p>
+                      <button type="button" onClick={() => setNotificationHelp(false)}>Cerrar</button>
+                    </div>
+                  </dialog>
+                )}
                 <h2>Próximos hoy</h2>
                 <p>{pending} controles sin cumplir</p>
                 {d.slots.filter(s=>s.date===d.now.slice(0,10)&&s.status==="Programado").map(s=><article key={s.id}><b>{typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name}</b><p>{s.randomTime?"Hoy en algún horario del día":s.time}</p></article>)}

@@ -438,3 +438,6 @@ pre {
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 .minimum-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,145px) auto;gap:8px;align-items:center;padding:.55rem .7rem;margin:6px 0}.minimum-row input{margin:0}.minimum-row button{padding:.65rem}
 dialog{margin:auto;color:inherit;background:var(--panel);border-radius:9px;max-width:94vw}dialog::backdrop{background:#0009}
+.notification-help{padding:24px;max-width:580px;max-height:85vh;overflow:auto}
+.notification-help ol{list-style:decimal;padding-left:1.5rem}
+.notification-help li{margin:.6rem 0;line-height:1.5}
