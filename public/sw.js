@@ -5,6 +5,7 @@ self.addEventListener("push", (event) => {
       self.registration.showNotification(d.title, {
         body: d.body,
         tag: d.slot,
+        requireInteraction: true,
         data: { slot: d.slot },
       }),
     );

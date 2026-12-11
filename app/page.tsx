@@ -95,6 +95,7 @@ export default function Page() {
                 " a " +
                 s.until,
               tag: s.id,
+              requireInteraction: true,
               data: { slot: s.id },
             });
             seen.current.add(s.id);
