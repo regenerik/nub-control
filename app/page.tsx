@@ -1,0 +1,393 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, Data, fmtDate, Report, Slot, typeName } from "./lib";
+import { Overview, History } from "./Dashboard";
+import { Admin } from "./Admin";
+import { ReportForm } from "./ReportForm";
+import { notifications } from "./notifications";
+function Brand() {
+  return (
+    <div className="brand">
+      <img src="/nub.svg" alt="" />
+      <b>
+        NUB <i>Control</i>
+      </b>
+    </div>
+  );
+}
+export default function Page() {
+  const [session, setSession] = useState(""),
+    [d, D] = useState<Data | null>(null),
+    [month, M] = useState(""),
+    [tab, T] = useState("Resumen"),
+    [message, msg] = useState(""),
+    [busy, Q] = useState(false),
+    [form, F] = useState<{ old?: Report; slot?: Slot } | null>(null);
+  const firstLoad = useRef(true),
+    seq = useRef(0),
+    seen = useRef(new Set<string>()),
+    ongoing = useRef(false),
+    deep = useRef("");
+  const end = useCallback(() => {
+    seq.current++;
+    sessionStorage.removeItem("nub.session");
+    setSession("");
+    D(null);
+    F(null);
+    T("Resumen");
+    seen.current.clear();
+    firstLoad.current = true;
+  }, []);
+  useEffect(() => {
+    setSession(sessionStorage.getItem("nub.session") || "");
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      year: "numeric",
+      month: "2-digit",
+    }).formatToParts(new Date());
+    M(
+      parts.find((x) => x.type === "year")?.value +
+        "-" +
+        parts.find((x) => x.type === "month")?.value,
+    );
+    deep.current = new URLSearchParams(location.search).get("control") || "";
+  }, []);
+  const reload = useCallback(async () => {
+    if (!session || !month) return;
+    const id = ++seq.current;
+    try {
+      const data = await api<Data>("view", { month });
+      if (id !== seq.current) return;
+      D(data);
+      if (firstLoad.current) {
+        firstLoad.current = false;
+        if (data.user.role === "Recepcionista") T("Agenda");
+      }
+      if (deep.current) {
+        const slot = data.slots.find((s) => s.id === deep.current);
+        T("Agenda");
+        if (slot?.status === "Pendiente") F({ slot });
+        deep.current = "";
+      }
+      if (
+        data.user.role !== "Barbero" &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        const pending = data.slots.filter(
+          (s) => s.status === "Pendiente" && !seen.current.has(s.id),
+        );
+        pending.forEach((s) => seen.current.add(s.id));
+        if (pending.length && "serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          for (const s of pending.slice(0, 3))
+            await reg?.showNotification(typeName(data, s.type), {
+              body:
+                (data.results.find((x) => x.id === s.barber)?.name || "") +
+                " · " +
+                s.time +
+                " a " +
+                s.until,
+              tag: s.id,
+              data: { slot: s.id },
+            });
+        }
+      }
+    } catch (e) {
+      if (id !== seq.current) return;
+      const error = String((e as Error).message);
+      if (error === "Sesión expirada") end();
+      msg(error);
+    }
+  }, [session, month, end]);
+  useEffect(() => {
+    void reload();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible" && !ongoing.current)
+        void reload();
+    }, 60000);
+    return () => {
+      clearInterval(timer);
+      seq.current++;
+    };
+  }, [reload]);
+  async function signIn(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const form = e.currentTarget,
+      fields = new FormData(form);
+    Q(true);
+    msg("");
+    try {
+      const { token } = await api<{ token: string }>("login", {
+        username: fields.get("username"),
+        password: fields.get("password"),
+      });
+      form.reset();
+      sessionStorage.setItem("nub.session", token);
+      setSession(token);
+    } catch (error) {
+      msg((error as Error).message);
+    } finally {
+      Q(false);
+    }
+  }
+  async function mutate(action: string, data: Record<string, unknown>) {
+    if (ongoing.current) return false;
+    ongoing.current = true;
+    Q(true);
+    try {
+      await api(action, data);
+      await reload();
+      msg("Cambio guardado.");
+      return true;
+    } catch (e) {
+      msg((e as Error).message);
+      if ((e as Error).message === "Sesión expirada") end();
+      return false;
+    } finally {
+      Q(false);
+      ongoing.current = false;
+    }
+  }
+  const changeTab = (v: string) => {
+    T(v);
+    F(null);
+    msg("");
+  };
+  const toast = message && (
+    <div role="status" className="notice">
+      {message}
+      <button
+        aria-label="Cerrar aviso"
+        className="quiet"
+        onClick={() => msg("")}
+      >
+        ×
+      </button>
+    </div>
+  );
+  if (!session)
+    return (
+      <main className="login">
+        <div className="mast">
+          <Brand />
+          <span>PALERMO · BUENOS AIRES</span>
+        </div>
+        <div className="cover">
+          <div className="poster">
+            <small>NEGRO URBAN BARBER</small>
+            <div className="word">
+              NUB<span>CONTROL</span>
+            </div>
+            <div className="stripes" />
+          </div>
+          <section className="signin">
+            <small>ACCESO AL EQUIPO</small>
+            <h1>
+              Ingresá a<br />
+              tu panel.
+            </h1>
+            <p>
+              Consultá los controles, el desempeño y las comisiones del mes con
+              tu cuenta autorizada.
+            </p>
+            <form onSubmit={signIn} className="access-form">
+              <label>
+                Usuario
+                <input
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                />
+              </label>
+              <label>
+                Contraseña
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button disabled={busy}>Ingresar</button>
+            </form>
+            {busy && <p>Validando acceso…</p>}
+            {toast}
+          </section>
+        </div>
+      </main>
+    );
+  if (!d)
+    return (
+      <main className="loading">
+        <Brand />
+        <h2>Cargando tu panel…</h2>
+        {toast}
+        <button onClick={reload}>Volver a intentar</button>
+        <button className="quiet" onClick={end}>
+          Volver al acceso
+        </button>
+      </main>
+    );
+  const staff = d.user.role !== "Barbero",
+    admin = d.user.role === "Administrador",
+    pending = d.slots.filter((s) => s.status === "Pendiente").length;
+  return (
+    <>
+      <div className="mast">
+        <Brand />
+        <button
+          className="quiet"
+          onClick={async () => {
+            try {
+              await api("logout");
+              end();
+            } catch (e) {
+              msg(
+                "No se pudo cerrar la sesión en el servidor. Volvé a intentar.",
+              );
+            }
+          }}
+        >
+          Cerrar sesión
+        </button>
+      </div>
+      <div className="shell">
+        <aside>
+          <small>{d.user.role.toUpperCase()}</small>
+          <h3>{d.user.name}</h3>
+          <nav>
+            {[
+              ...(staff ? ["Agenda"] : []),
+              "Resumen",
+              "Historial",
+              ...(admin ? ["Administración"] : []),
+            ].map((t) => (
+              <button
+                className={t === tab ? "active" : ""}
+                key={t}
+                onClick={() => changeTab(t)}
+              >
+                {t}
+                {t === "Agenda" && pending > 0 ? " · " + pending : ""}
+              </button>
+            ))}
+          </nav>
+        </aside>
+        <main className="desk">
+          <header className="section">
+            <div>
+              <small>NEGRO URBAN BARBER</small>
+              <h1>{form ? "Control operativo" : tab}</h1>
+            </div>
+            <label>
+              Período
+              <input
+                type="month"
+                value={month}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    D(null);
+                    M(e.target.value);
+                    F(null);
+                  }
+                }}
+              />
+            </label>
+          </header>
+          {toast}
+          <fieldset className="workspace" disabled={busy}>
+            {form ? (
+              <ReportForm
+                key={form.old?.id || form.slot?.id || "nuevo"}
+                d={d}
+                mutate={mutate}
+                {...form}
+                done={() => F(null)}
+              />
+            ) : tab === "Resumen" ? (
+              <Overview d={d} />
+            ) : tab === "Historial" ? (
+              <History
+                d={d}
+                edit={(r) => F({ old: r })}
+                invalidate={async (r) => {
+                  const reason = prompt("Motivo de la invalidación");
+                  if (reason) await mutate("invalidate", { id: r.id, reason });
+                }}
+              />
+            ) : tab === "Administración" && admin ? (
+              <Admin d={d} month={month} mutate={mutate} />
+            ) : staff ? (
+              <>
+                <div className="actions">
+                  <button onClick={() => F({})}>Registrar control</button>
+                  <button
+                    className="quiet"
+                    onClick={async () => {
+                      try {
+                        msg(await notifications());
+                      } catch (e) {
+                        msg((e as Error).message);
+                      }
+                    }}
+                  >
+                    Habilitar avisos
+                  </button>
+                </div>
+                <h2>Agenda de controles</h2>
+                {!d.slots.length && (
+                  <p className="empty">
+                    No hay controles programados para este período.
+                  </p>
+                )}
+                {[...d.slots]
+                  .sort(
+                    (a, b) =>
+                      Number(b.status === "Pendiente") -
+                        Number(a.status === "Pendiente") ||
+                      (a.date + a.time).localeCompare(b.date + b.time),
+                  )
+                  .map((s) => (
+                    <article className="row" key={s.id}>
+                      <div>
+                        <small>
+                          {fmtDate(s.date)} · {s.time}–{s.until}
+                        </small>
+                        <b>
+                          {typeName(d, s.type)} ·{" "}
+                          {d.results.find((b) => b.id === s.barber)?.name}
+                        </b>
+                      </div>
+                      <span>{s.status}</span>
+                      {s.status === "Pendiente" && (
+                        <button onClick={() => F({ slot: s })}>Evaluar</button>
+                      )}
+                      {admin &&
+                        ["Pendiente", "Programado", "Vencido"].includes(
+                          s.status,
+                        ) && (
+                          <button
+                            className="quiet"
+                            onClick={() => {
+                              const reason = prompt("Motivo de la cancelación");
+                              if (reason)
+                                void mutate("cancel", { id: s.id, reason });
+                            }}
+                          >
+                            Cancelar
+                          </button>
+                        )}
+                    </article>
+                  ))}
+              </>
+            ) : null}
+          </fieldset>
+        </main>
+      </div>
+    </>
+  );
+}

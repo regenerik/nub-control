@@ -1,0 +1,437 @@
+function rules_(db, m) {
+  return db
+    .list("rule")
+    .filter((v) => v.id <= m)
+    .sort((a, b) => b.id.localeCompare(a.id))[0].rules;
+}
+function plan_(db, id, m) {
+  return db.get("plan", id + "/" + m) || { days: null, revenue: null };
+}
+function barber_(db, id) {
+  const u = db.get("user", id);
+  ensure_(
+    u &&
+      (u.role === "Barbero" || db.list("report").some((r) => r.barber === id)),
+    "Barbero inválido",
+  );
+  return u;
+}
+function open_(db, id, m) {
+  ensure_(!db.get("close", id + "/" + m)?.closed, "El mes está cerrado");
+}
+function reports_(db, id, m) {
+  return db
+    .list("report")
+    .filter((r) => r.barber === id && r.date.startsWith(m));
+}
+function summary_(db, id, m) {
+  const closed = db.get("close", id + "/" + m),
+    plan = plan_(db, id, m);
+  if (closed?.closed) return closed.summary;
+  return Object.assign(result_(reports_(db, id, m), rules_(db, m), plan), {
+    plan,
+    closed: false,
+  });
+}
+function answers_(type, a, db) {
+  const out = {},
+    yn = ["Sí", "No"],
+    pass = ["Cumple", "No cumple"];
+  switch (type) {
+    case "Ingresos":
+      out.hora = clock_(a.hora);
+      out.resultado = choice_(a.resultado, [...pass, "Justificado"]);
+      break;
+    case "Servicios":
+      out.servicio = choice_(a.servicio, SERVICES);
+      out.minutos = Number(a.minutos);
+      ensure_(out.minutos > 0 && out.minutos <= 1440, "Duración inválida");
+      out.excepcion = choice_(a.excepcion, yn);
+      break;
+    case "Limpieza":
+      out.momento = txt_(a.momento, 100);
+      for (const q of CLEAN) out[q] = choice_(a[q], pass);
+      out.critica = choice_(a.critica, yn);
+      break;
+    case "Reseñas":
+      out.cliente = txt_(a.cliente, 100);
+      out.enlace = txt_(a.enlace, 500);
+      ensure_(/^https:\/\//.test(out.enlace), "Enlace HTTPS requerido");
+      out.valida = choice_(a.valida, yn);
+      break;
+    default: {
+      const custom = db.get("type", type);
+      ensure_(custom, "Tipo inválido");
+      for (const q of custom.questions) out[q] = txt_(a[q], 250);
+      out.resultado = choice_(a.resultado, pass);
+    }
+  }
+  return out;
+}
+function dispatch_(db, q) {
+  if (q.action === "login") return login_(db, q.data);
+  const u = authenticated_(db, q.token);
+  db.actor = u;
+  db.action = q.action;
+  const p = q.data || {},
+    admin = u.role === "Administrador",
+    staff = u.role !== "Barbero";
+  if (q.action === "pushKey") {
+    ensure_(staff, "Acceso denegado");
+    return pushKeys_().pub;
+  }
+  if (q.action === "device") {
+    ensure_(staff, "Acceso denegado");
+    const sub = subscription_(p);
+    db.put("device", digest_(sub.endpoint), {
+      subscription: sub,
+      user: u.id,
+      version: u.version,
+      session: digest_(q.token),
+      active: true,
+    });
+    return true;
+  }
+  if (q.action === "logout") {
+    for (const device of db
+      .list("device")
+      .filter((v) => v.session === digest_(q.token) && v.active))
+      db.put("device", device.id, { active: false });
+    db.put("session", digest_(q.token), { expires: 0 });
+    return true;
+  }
+  if (q.action === "view") return view_(db, u, month_(p.month));
+  if (q.action === "report") {
+    ensure_(staff, "Acceso denegado");
+    const old = p.id && db.get("report", p.id);
+    if (p.id) ensure_(old, "Control inexistente");
+    if (old) {
+      ensure_(admin, "Solo administración puede corregir");
+      db.reason = txt_(p.reason, 300);
+    }
+    const slot = p.slot && db.get("slot", p.slot);
+    if (p.slot)
+      ensure_(
+        slot && slotState_(slot, nowLocal_()) === "Pendiente" && !old,
+        "El turno ya no está disponible",
+      );
+    const barber = barber_(db, old?.barber || slot?.barber || p.barber);
+    ensure_(
+      old || (barber.active && barber.role === "Barbero"),
+      "Barbero inactivo",
+    );
+    if (slot)
+      ensure_(
+        !unavailable_(db, barber.id, slot.date),
+        "Ausencia o día no laborable",
+      );
+    const date = date_(old?.date || slot?.date || p.date),
+      type = old?.type || slot?.type || p.type;
+    ensure_(date <= nowLocal_().slice(0, 10), "Fecha futura");
+    open_(db, barber.id, date.slice(0, 7));
+    const id = old?.id || txt_(p.requestId, 60);
+    ensure_(/^[a-zA-Z0-9-]+$/.test(id), "ID inválido");
+    if (!old) ensure_(!db.get("report", id), "Este control ya se registró");
+    const answers = answers_(type, p.answers, db),
+      time = clock_(p.time),
+      stamp = new Date().toISOString();
+    if (type === "Ingresos" && answers.resultado !== "Justificado")
+      ensure_(
+        !reports_(db, barber.id, date.slice(0, 7)).some(
+          (x) =>
+            x.id !== id &&
+            x.date === date &&
+            x.type === type &&
+            x.status === "Completado" &&
+            x.answers.resultado !== "Justificado",
+        ),
+        "Ya hay un ingreso válido para esta jornada",
+      );
+    db.put("report", id, {
+      barber: barber.id,
+      date,
+      type,
+      time,
+      answers,
+      notes: String(p.notes || "").slice(0, 1500),
+      actor: old?.actor || u.id,
+      created: old?.created || stamp,
+      updated: stamp,
+      slot: old?.slot || slot?.id || "",
+      status: "Completado",
+    });
+    if (slot)
+      db.put(
+        "slot",
+        slot.id,
+        Object.assign({}, slot, { status: "Completado", report: id }),
+      );
+    return true;
+  }
+  ensure_(admin, "Acceso denegado");
+  db.reason = txt_(p.reason, 300);
+  switch (q.action) {
+    case "user": {
+      const old = p.id && db.get("user", p.id),
+        username = normalizedUser_(p.username),
+        role = choice_(p.role, ["Administrador", "Recepcionista", "Barbero"]);
+      ensure_(
+        !db
+          .list("user")
+          .some((x) => x.id !== p.id && loginName_(x) === username),
+        "Usuario en uso",
+      );
+      ensure_(
+        !old ||
+          old.role !== "Administrador" ||
+          (role === "Administrador" && p.active === true) ||
+          db
+            .list("user")
+            .some(
+              (x) => x.active && x.role === "Administrador" && x.id !== p.id,
+            ),
+        "Debe quedar un administrador activo",
+      );
+      const id = old?.id || uid_();
+      if (p.password || !old || !db.get("credential", id))
+        savePassword_(db, id, p.password);
+      db.put("user", id, {
+        name: txt_(p.name, 100),
+        username,
+        email: old?.email || "",
+        role,
+        active: p.active === true,
+        version: (old?.version || 0) + 1,
+      });
+      break;
+    }
+    case "invalidate": {
+      const r = db.get("report", p.id);
+      ensure_(r, "Control inexistente");
+      open_(db, r.barber, r.date.slice(0, 7));
+      db.put(
+        "report",
+        r.id,
+        Object.assign({}, r, {
+          status: "Invalidado",
+          updated: new Date().toISOString(),
+        }),
+      );
+      break;
+    }
+    case "plan":
+    case "close":
+    case "reopen": {
+      const m = month_(p.month),
+        id = barber_(db, p.barber).id,
+        key = id + "/" + m;
+      if (q.action === "reopen") {
+        ensure_(db.get("close", key)?.closed, "Mes abierto");
+        db.put("close", key, { closed: false });
+        break;
+      }
+      open_(db, id, m);
+      if (q.action === "plan") {
+        ensure_(
+          Number.isInteger(p.days) &&
+            p.days >= 0 &&
+            p.days <= 31 &&
+            (p.revenue === null ||
+              (Number.isFinite(p.revenue) && p.revenue >= 0)),
+          "Datos mensuales inválidos",
+        );
+        db.put("plan", key, { days: p.days, revenue: p.revenue });
+        break;
+      }
+      const s = summary_(db, id, m);
+      ensure_(
+        m < nowLocal_().slice(0, 7) && s.covered && p.reviewed === true,
+        "Revisá fin de mes, cobertura y control semanal",
+      );
+      db.put("close", key, {
+        closed: true,
+        summary: Object.assign({}, s, { closed: true }),
+        rules: rules_(db, m),
+        approvedBy: u.id,
+      });
+      break;
+    }
+    case "rule": {
+      const m = month_(p.month);
+      ensure_(m > nowLocal_().slice(0, 7), "Elegí un mes futuro");
+      validRules_(p.rules);
+      ensure_(
+        p.rules.custom.every((c) => db.get("type", c.type)),
+        "Tipo adicional inexistente",
+      );
+      db.put("rule", m, { rules: p.rules });
+      break;
+    }
+    case "settings": {
+      const zone = txt_(p.zone, 90);
+      ensure_(/^[A-Za-z_]+(\/[A-Za-z_+-]+){1,3}$/.test(zone), "Zona inválida");
+      new Intl.DateTimeFormat("es-AR", { timeZone: zone }).format(new Date());
+      db.put("setting", "local", { zone });
+      PropertiesService.getScriptProperties().setProperty("TIME_ZONE", zone);
+      break;
+    }
+    case "schedule":
+      saveSchedule_(db, p);
+      break;
+    case "cancel": {
+      const s = db.get("slot", p.id);
+      ensure_(
+        s &&
+          ["Pendiente", "Programado", "Vencido"].includes(
+            slotState_(s, nowLocal_()),
+          ),
+        "Turno inválido",
+      );
+      db.put("slot", s.id, Object.assign({}, s, { status: "Cancelado" }));
+      break;
+    }
+    case "calendar": {
+      const day = date_(p.date);
+      if (p.barber) barber_(db, p.barber);
+      db.put("absence", (p.barber || "local") + "/" + day, {
+        date: day,
+        barber: p.barber || "",
+        active: p.active === true,
+      });
+      break;
+    }
+    case "photo":
+      image_(db, p);
+      break;
+    case "type": {
+      const label = txt_(p.name, 60),
+        questions = Array.from(new Set(p.questions.map((v) => txt_(v, 80))));
+      ensure_(
+        questions.length &&
+          questions.length <= 15 &&
+          questions.every(
+            (k) =>
+              !["__proto__", "constructor", "prototype", "resultado"].includes(
+                k,
+              ),
+          ),
+        "Preguntas inválidas",
+      );
+      db.put("type", uid_(), { name: label, questions });
+      break;
+    }
+    default:
+      throw Error("Operación desconocida");
+  }
+  return true;
+}
+function view_(db, u, m) {
+  const admin = u.role === "Administrador",
+    staff = u.role !== "Barbero",
+    now = nowLocal_(),
+    r = rules_(db, m);
+  const reports = db
+    .list("report")
+    .filter((x) => x.date.startsWith(m) && (staff || x.barber === u.id))
+    .map((x) => Object.assign({}, x, { score: score_(x.type, x.answers, r) }));
+  const people = db
+    .list("user")
+    .filter(
+      (x) =>
+        (x.role === "Barbero" || reports.some((v) => v.barber === x.id)) &&
+        (staff || x.id === u.id),
+    );
+  const results = people.map((b) => {
+    const s = summary_(db, b.id, m),
+      previous = new Date(m + "-01T12:00:00Z");
+    previous.setUTCMonth(previous.getUTCMonth() - 1);
+    const prior = db.get(
+      "close",
+      b.id + "/" + previous.toISOString().slice(0, 7),
+    );
+    const history = reports
+      .filter((x) => x.barber === b.id && x.status === "Completado")
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const days = Array.from(new Set(history.map((x) => x.date)));
+    const trend = days.map((day) => ({
+      day,
+      rate: result_(
+        history.filter((x) => x.date <= day),
+        r,
+        s.plan,
+      ).rate,
+    }));
+    return Object.assign({}, s, {
+      trend,
+      id: b.id,
+      name: b.name,
+      active: b.active,
+      prior: prior?.closed ? prior.summary.rate : null,
+      photo: db.get("image", b.id + "/" + s.rate)?.url || "",
+    });
+  });
+  return {
+    zone: dbTimeZone_(),
+    unassigned: admin
+      ? db
+          .list("generated")
+          .filter((v) => v.date.startsWith(m) && v.missing > 0)
+      : [],
+    user: publicUser_(u),
+    now,
+    rules: r,
+    levels: levels_(r),
+    clean: CLEAN,
+    services: SERVICES,
+    types: db.list("type"),
+    results,
+    reports,
+    slots: staff
+      ? db
+          .list("slot")
+          .filter((x) => x.date.startsWith(m))
+          .map((x) => Object.assign({}, x, { status: slotState_(x, now) }))
+      : [],
+    users: admin
+      ? db
+          .list("user")
+          .map((x) =>
+            Object.assign(publicUser_(x), {
+              username: loginName_(x),
+              hasPassword: !!db.get("credential", x.id),
+            }),
+          )
+      : [],
+    schedules: admin ? db.list("schedule") : [],
+    absences: admin ? db.list("absence") : [],
+    images: admin ? db.list("image") : [],
+    audit: admin
+      ? db.rows
+          .filter(
+            (x) =>
+              !["session", "device", "credential"].includes(x[0]) &&
+              x[2].toString().startsWith(m),
+          )
+          .slice(-150)
+          .reverse()
+          .map((x) => ({
+            entity: x[0],
+            id: x[1],
+            at: x[2],
+            actor: x[3],
+            role: x[4],
+            action: x[5],
+            reason: JSON.parse(x[6]),
+            before: (() => {
+              const i = db.rows.indexOf(x);
+              const prev = db.rows
+                .slice(0, i)
+                .reverse()
+                .find((v) => v[0] === x[0] && v[1] === x[1]);
+              return prev ? JSON.parse(prev[7]) : null;
+            })(),
+            value: JSON.parse(x[7]),
+          }))
+      : [],
+  };
+}

@@ -1,0 +1,328 @@
+import { useState } from "react";
+import { Data, Result, Report, currency, fmtDate, typeName, csv } from "./lib";
+export function Overview({ d }: { d: Data }) {
+  const [id, setId] = useState("");
+  const b = d.results.find((x) => x.id === id) || d.results[0];
+  if (!b) return <p className="empty">Todavía no hay barberos registrados.</p>;
+  const r = d.rules,
+    targets = [
+      "Todas las jornadas previstas · " +
+        r.arrivalThreshold +
+        " % o 100 % de puntualidad",
+      r.serviceMinimum +
+        " servicios válidos · " +
+        r.serviceThreshold +
+        " % dentro del tiempo",
+      r.cleanMinimum +
+        " auditorías · " +
+        r.cleanThreshold +
+        " % de ítems y cero faltas críticas",
+      "Cada " +
+        r.reviewStep +
+        " reseñas válidas suma " +
+        r.reviewBonus +
+        " punto(s)",
+    ];
+  return (
+    <>
+      <header className="section">
+        <h2>Desempeño mensual</h2>
+        {d.user.role !== "Barbero" && (
+          <select
+            aria-label="Ver barbero"
+            value={b.id}
+            onChange={(e) => setId(e.target.value)}
+          >
+            {d.results.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </header>
+      <div className="hero">
+        <Avatar key={b.photo} b={b} />
+        <div>
+          <small>
+            {b.closed ? "COMISIÓN DEFINITIVA" : "COMISIÓN PROVISIONAL"}
+          </small>
+          <div className="rate">
+            {b.rate}
+            <span>%</span>
+          </div>
+          <b>{b.name}</b>
+        </div>
+        <div className="heroAside">
+          Base <b>{b.base} %</b>
+          <br />
+          Máximo del régimen <b>{b.maximum} %</b>
+          {!b.closed && b.ceiling < b.maximum && (
+            <>
+              <br />
+              Techo con los controles actuales <b>{b.ceiling} %</b>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="metrics">
+        <article>
+          <small>Liquidación {b.closed ? "definitiva" : "proyectada"}</small>
+          <strong>{currency(b.payout)}</strong>
+        </article>
+        <article>
+          <small>Facturación mensual</small>
+          <strong>{currency(b.plan.revenue)}</strong>
+        </article>
+        <article>
+          <small>Mes anterior cerrado</small>
+          <strong>{b.prior === null ? "Sin cierre" : b.prior + " %"}</strong>
+        </article>
+      </div>
+      <h2>Objetivos del mes</h2>
+      <div className="grid2">
+        {b.stats.map((s, i) => (
+          <article key={s.type}>
+            <header className="section">
+              <h3>{typeName(d, s.type)}</h3>
+              <b className="lime">+{s.bonus} pp</b>
+            </header>
+            <p>
+              {targets[i] ||
+                "Mínimo " +
+                  r.custom.find((c) => c.type === s.type)?.minimum +
+                  " controles · " +
+                  r.custom.find((c) => c.type === s.type)?.threshold +
+                  " % de cumplimiento"}
+            </p>
+            <progress
+              max={100}
+              value={
+                s.type === "Reseñas"
+                  ? Math.min(
+                      100,
+                      (100 * s.ok) /
+                        (Number(r.reviewCap) * Number(r.reviewStep)),
+                    )
+                  : s.n
+                    ? (100 * s.ok) / s.n
+                    : 0
+              }
+            />
+            <small>
+              {s.n
+                ? s.ok + " / " + s.n + " favorables"
+                : "Pendiente de evaluación"}{" "}
+              · {s.count} registros
+            </small>
+            <small>
+              {s.positive} positivos · {s.negative} negativos
+            </small>
+            {i === 0 && (
+              <small>Jornadas previstas · {b.plan.days ?? "sin cargar"}</small>
+            )}
+            {i === 2 && <small>Faltas críticas · {b.critical}</small>}
+          </article>
+        ))}
+      </div>
+      {b.trend.length > 0 && (
+        <>
+          <h2>Comisión por fecha evaluada</h2>
+          <div className="trend">
+            {b.trend.map((t) => (
+              <div key={t.day}>
+                <small>{fmtDate(t.day)}</small>
+                <progress
+                  max={b.maximum - b.base || 1}
+                  value={t.rate - b.base}
+                />
+                <b>{t.rate} %</b>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {b.stats.some((s) => s.negative > 0) && (
+        <>
+          <h2>Incumplimientos frecuentes</h2>
+          {b.stats
+            .filter((s) => s.negative > 0)
+            .sort((a, b) => b.negative - a.negative)
+            .map((s) => (
+              <div className="row" key={s.type}>
+                <b>{typeName(d, s.type)}</b>
+                <span>{s.negative} controles negativos</span>
+              </div>
+            ))}
+        </>
+      )}
+      <h2>Evolución de los controles</h2>
+      <Trend
+        reports={d.reports.filter(
+          (x) => x.barber === b.id && x.status === "Completado",
+        )}
+      />
+      {d.user.role !== "Barbero" && (
+        <>
+          <h2>Comisiones del equipo</h2>
+          {d.results.map((x) => (
+            <div className="row" key={x.id}>
+              <b>{x.name}</b>
+              <progress value={x.rate} max={x.maximum} />
+              <strong>{x.rate} %</strong>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+function Avatar({ b }: { b: Result }) {
+  const [failed, setFailed] = useState(false);
+  return b.photo && !failed ? (
+    <img
+      className="avatar"
+      src={b.photo}
+      alt={b.name}
+      onError={() => setFailed(true)}
+    />
+  ) : (
+    <div className="avatar initials">{b.name.slice(0, 2).toUpperCase()}</div>
+  );
+}
+function Trend({ reports }: { reports: Report[] }) {
+  const days = Array.from(new Set(reports.map((x) => x.date))).sort();
+  if (!days.length)
+    return (
+      <p className="empty">La evolución aparecerá con el primer control.</p>
+    );
+  return (
+    <div className="trend">
+      {days.map((day) => {
+        const rows = reports.filter((x) => x.date === day && x.score[1] > 0),
+          ok = rows.filter(
+            (x) => x.score[0] === x.score[1] && x.answers.critica !== "Sí",
+          ).length;
+        return (
+          <div key={day}>
+            <small>{fmtDate(day)}</small>
+            <progress max={rows.length || 1} value={ok} />
+            <small>
+              {ok} de {rows.length} positivos
+            </small>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+export function History({
+  d,
+  edit,
+  invalidate,
+}: {
+  d: Data;
+  edit: (r: Report) => void;
+  invalidate: (r: Report) => void;
+}) {
+  const [barber, b] = useState(""),
+    [type, t] = useState(""),
+    [outcome, o] = useState(""),
+    [state, s] = useState(""),
+    [limit, l] = useState(30);
+  const status = (r: Report) =>
+    !r.score[1]
+      ? "Exceptuado"
+      : r.score[0] === r.score[1] && r.answers.critica !== "Sí"
+        ? "Positivo"
+        : "Negativo";
+  const rows = d.reports
+    .filter(
+      (r) =>
+        (!barber || r.barber === barber) &&
+        (!type || r.type === type) &&
+        (!state || state === r.status) &&
+        (!outcome || outcome === status(r)),
+    )
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  return (
+    <>
+      <header className="section">
+        <h2>Historial de controles</h2>
+        <button className="quiet" onClick={() => csv(rows, d)}>
+          Exportar CSV
+        </button>
+      </header>
+      <div className="filters">
+        {[
+          [barber, b, d.results.map((v) => [v.id, v.name]), "Barbero"],
+          [
+            type,
+            t,
+            Array.from(new Set(d.reports.map((r) => r.type))).map((v) => [
+              v,
+              typeName(d, v),
+            ]),
+            "Tipo",
+          ],
+          [
+            outcome,
+            o,
+            ["Positivo", "Negativo", "Exceptuado"].map((v) => [v, v]),
+            "Resultado",
+          ],
+          [state, s, ["Completado", "Invalidado"].map((v) => [v, v]), "Estado"],
+        ].map((entry, i) => {
+          const [value, set, options, label] = entry as [
+            string,
+            (v: string) => void,
+            string[][],
+            string,
+          ];
+          return (
+            <label key={i}>
+              {label}
+              <select value={value} onChange={(e) => set(e.target.value)}>
+                <option value="">Todos</option>
+                {options.map(([k, v]) => (
+                  <option value={k} key={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+      {!rows.length && (
+        <p className="empty">No hay controles para estos filtros.</p>
+      )}
+      {rows.slice(0, limit).map((r) => (
+        <details key={r.id}>
+          <summary>
+            {fmtDate(r.date)} · {r.time} · {typeName(d, r.type)} ·{" "}
+            {d.results.find((b) => b.id === r.barber)?.name}{" "}
+            <b>{r.status === "Invalidado" ? r.status : status(r)}</b>
+          </summary>
+          {Object.entries(r.answers).map(([k, v]) => (
+            <p key={k}>
+              {k} · {v}
+            </p>
+          ))}
+          <p>{r.notes}</p>
+          {d.user.role === "Administrador" && (
+            <div className="actions">
+              <button onClick={() => edit(r)}>Corregir</button>
+              <button className="quiet" onClick={() => invalidate(r)}>
+                Invalidar
+              </button>
+            </div>
+          )}
+        </details>
+      ))}
+      {rows.length > limit && (
+        <button onClick={() => l(limit + 30)}>Ver más</button>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,102 @@
+const { test, expect } = require("@playwright/test");
+for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
+  test(role + " · navegación, filtros y ancho móvil", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() =>
+      sessionStorage.setItem("nub.session", "fixture"),
+    );
+    const user = {
+        id: role === "Barbero" ? "b" : "staff",
+        name: "Usuario de prueba",
+        role,
+        active: true,
+      },
+      result = {
+        id: "b",
+        name: "Barbero de prueba",
+        active: true,
+        rate: 32,
+        base: 32,
+        maximum: 40,
+        ceiling: 40,
+        stats: [],
+        trend: [],
+        closed: false,
+        covered: false,
+        prior: null,
+        payout: null,
+        photo: "",
+        plan: { days: null, revenue: null },
+      };
+    const d = {
+      user,
+      results: [result],
+      now: "2026-12-11T10:00",
+      reports: [],
+      slots: [],
+      types: [],
+      schedules: [],
+      absences: [],
+      images: [],
+      audit: [],
+      rules: { custom: [] },
+      clean: [],
+      services: [],
+      levels: [32],
+      users: [user],
+    };
+    await page.route("https://api.example.test/test", (route) =>
+      route.fulfill({ json: { ok: true, data: d } }),
+    );
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", {
+        name: role === "Recepcionista" ? "Agenda" : "Resumen",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Historial", exact: true }).click();
+    await expect(
+      page.getByText("No hay controles para estos filtros."),
+    ).toBeVisible();
+    if (role === "Barbero") {
+      await expect(
+        page.getByRole("button", { name: "Administración", exact: true }),
+      ).toHaveCount(0);
+    } else {
+      await page.getByRole("button", { name: "Agenda", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Registrar control", exact: true })
+        .click();
+      await expect(page.getByLabel("Hora real de llegada")).toBeVisible();
+    }
+    if (role === "Administrador") {
+      await page
+        .getByRole("button", { name: "Administración", exact: true })
+        .click();
+      await expect(page.getByLabel("Usuario de acceso")).toBeVisible();
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Ingresá a tu panel." }),
+    ).toBeVisible();
+  });
+}
+test("Error temporal legible y reintento", async ({ page }) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("nub.session", "fixture"),
+  );
+  await page.route("https://api.example.test/test", (r) =>
+    r.fulfill({ status: 503, body: "Temporal" }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("status")).toContainText("503");
+  await expect(
+    page.getByRole("button", { name: "Volver a intentar" }),
+  ).toBeVisible();
+});

@@ -1,0 +1,11 @@
+node_modules/
+out/
+.next/
+.env*
+!.env.example
+test-results/
+playwright-report/
+*.tsbuildinfo
+.clasp.json
+NEGRO URBAN BARBER*/
+
