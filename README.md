@@ -5,7 +5,7 @@ Aplicación en español para el equipo de NEGRO URBAN BARBER. Recepción registr
 ## Empezar
 
 1. En Drive creá una hoja privada dentro de la carpeta del local.
-2. Abrí Apps Script desde esa hoja. Pegá el [archivo de instalación](instalacion/Code.gs), configurá la contraseña inicial y ejecutá `initialize_`.
+2. Abrí Apps Script desde esa hoja. Pegá el [archivo de instalación](instalacion/Code.gs), configurá la contraseña inicial y ejecutá `instalarNubControl`.
 3. Cargá las credenciales de Cloudinary en Apps Script.
 4. Publicá en Render con una sola variable, `NEXT_PUBLIC_API_URL`. Desde el panel administrás usuarios y contraseñas.
 

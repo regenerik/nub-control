@@ -35,8 +35,8 @@ test("Inicialización idempotente y registro por lotes", () => {
       }),
     }),
   };
-  c.initialize_();
-  c.initialize_();
+  c.instalarNubControl();
+  c.instalarNubControl();
   assert.equal(handlers.size, 1);
   assert.equal(rows.length, 4);
   const db = c.db_();

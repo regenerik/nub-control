@@ -537,7 +537,12 @@ function dispatch_(db, q) {
     return true;
   }
   ensure_(admin, "Acceso denegado");
-  db.reason = txt_(p.reason, 300);
+  const creation = !p.id && ["user", "schedule"].includes(q.action);
+  db.reason = creation
+    ? q.action === "user"
+      ? "Alta de usuario"
+      : "Alta de programación"
+    : txt_(p.reason, 300);
   switch (q.action) {
     case "user": {
       const old = p.id && db.get("user", p.id),
@@ -624,9 +629,47 @@ function dispatch_(db, q) {
       });
       break;
     }
+    case "minimum": {
+      const m = month_(p.month),
+        type = p.type;
+      ensure_(
+        m >= nowLocal_().slice(0, 7),
+        "Elegí el mes actual o uno posterior",
+      );
+      ensure_(
+        Number.isInteger(p.minimum) && p.minimum >= 1 && p.minimum <= 100,
+        "El mínimo debe ser de 1 a 100 controles",
+      );
+      const r = Object.assign({}, rules_(db, m));
+      if (type === "Servicios") r.serviceMinimum = p.minimum;
+      else if (type === "Limpieza") r.cleanMinimum = p.minimum;
+      else {
+        ensure_(
+          r.custom.some((c) => c.type === type),
+          "Este tipo no tiene un bono configurado",
+        );
+        r.custom = r.custom.map((c) =>
+          c.type === type ? Object.assign({}, c, { minimum: p.minimum }) : c,
+        );
+      }
+      db.put("rule", m, { rules: r });
+      break;
+    }
     case "rule": {
       const m = month_(p.month);
-      ensure_(m > nowLocal_().slice(0, 7), "Elegí un mes futuro");
+      ensure_(
+        m >= nowLocal_().slice(0, 7),
+        "Elegí el mes actual o uno posterior",
+      );
+      const previous = rules_(db, m);
+      if (p.rules.serviceMinimum == null)
+        p.rules.serviceMinimum = previous.serviceMinimum;
+      if (p.rules.cleanMinimum == null)
+        p.rules.cleanMinimum = previous.cleanMinimum;
+      for (const c of p.rules.custom || [])
+        if (c.minimum == null)
+          c.minimum =
+            previous.custom.find((v) => v.type === c.type)?.minimum || 1;
       validRules_(p.rules);
       ensure_(
         p.rules.custom.every((c) => db.get("type", c.type)),
@@ -761,14 +804,12 @@ function view_(db, u, m) {
           .map((x) => Object.assign({}, x, { status: slotState_(x, now) }))
       : [],
     users: admin
-      ? db
-          .list("user")
-          .map((x) =>
-            Object.assign(publicUser_(x), {
-              username: loginName_(x),
-              hasPassword: !!db.get("credential", x.id),
-            }),
-          )
+      ? db.list("user").map((x) =>
+          Object.assign(publicUser_(x), {
+            username: loginName_(x),
+            hasPassword: !!db.get("credential", x.id),
+          }),
+        )
       : [],
     schedules: admin ? db.list("schedule") : [],
     absences: admin ? db.list("absence") : [],
@@ -1135,10 +1176,11 @@ function saveSchedule_(db, p) {
       end - start >= p.window,
     "Horario o plazo inválido",
   );
+  const period = choice_(p.period || "day", ["day", "week", "month"]);
   const fixed = Array.from(new Set(p.fixed || []));
   ensure_(
     !fixed.length ||
-      (fixed.length === p.count &&
+      ((period !== "day" || fixed.length === p.count) &&
         fixed.every(
           (t) => minutes_(t) >= start && minutes_(t) + p.window <= end,
         )),
@@ -1149,6 +1191,7 @@ function saveSchedule_(db, p) {
   if (p.id) ensure_(db.get("schedule", p.id), "Programación inexistente");
   db.put("schedule", p.id || uid_(), {
     type,
+    period,
     days: p.days,
     start: p.start,
     end: p.end,
@@ -1167,11 +1210,55 @@ function unavailable_(db, id, d) {
     !db.get("user", id)?.active
   );
 }
-function generate_(db, date, random) {
-  const day = new Date(date + "T12:00:00Z").getUTCDay(),
-    occupied = db
-      .list("slot")
-      .filter((s) => s.date === date && s.status !== "Cancelado");
+// UTC calendar arithmetic on the local business date avoids DST offsets.
+function calendarPeriod_(date, period) {
+  const start = new Date(date + "T12:00:00Z"),
+    end = new Date(start);
+  if (period === "week") {
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    end.setTime(start.getTime());
+    end.setUTCDate(end.getUTCDate() + 6);
+  } else {
+    start.setUTCDate(1);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  }
+  return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
+}
+function quantityToday_(rule, date, group, db, random) {
+  if (!rule.period || rule.period === "day") return rule.count;
+  const [first, last] = calendarPeriod_(date, rule.period);
+  const used = db
+    .list("slot")
+    .filter(
+      (s) =>
+        s.schedule === rule.id &&
+        s.date >= first &&
+        s.date <= last &&
+        (!rule.each || s.barber === group[0].id),
+    ).length;
+  const left = Math.max(0, rule.count - used);
+  let days = 0;
+  for (
+    const cursor = new Date(date + "T12:00:00Z");
+    cursor.toISOString().slice(0, 10) <= last;
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+  ) {
+    const day = cursor.toISOString().slice(0, 10);
+    if (
+      rule.days.includes(cursor.getUTCDay()) &&
+      group.some((b) => !unavailable_(db, b.id, day))
+    )
+      days++;
+  }
+  if (!days) return 0;
+  return Math.floor(left / days) + Number(random() < (left % days) / days);
+}
+function generate_(db, date, random, currentTime) {
+  const day = new Date(date + "T12:00:00Z").getUTCDay();
+  const occupied = db
+    .list("slot")
+    .filter((s) => s.date === date && s.status !== "Cancelado");
+  const earliest = currentTime ? minutes_(currentTime) : 0;
   for (const rule of db
     .list("schedule")
     .filter((s) => s.active && s.days.includes(day))) {
@@ -1181,21 +1268,27 @@ function generate_(db, date, random) {
       .list("user")
       .filter(
         (b) =>
+          b.active &&
           b.role === "Barbero" &&
-          !unavailable_(db, b.id, date) &&
           (!rule.barbers.length || rule.barbers.includes(b.id)),
       );
-    let missing = 0;
     const groups = rule.each ? barbers.map((b) => [b]) : [barbers];
-    for (const group of groups)
-      for (let i = 0; i < rule.count; i++) {
+    let missing = 0;
+    for (const group of groups) {
+      const present = group.filter((b) => !unavailable_(db, b.id, date));
+      if (!present.length) continue;
+      const count = quantityToday_(rule, date, group, db, random);
+      for (let i = 0; i < count; i++) {
         const candidates = [];
-        for (const b of group) {
-          const low = rule.fixed.length
-              ? minutes_(rule.fixed[i])
-              : minutes_(rule.start),
-            high = rule.fixed.length ? low : minutes_(rule.end) - rule.window;
-          for (let t = low; t <= high; t++)
+        const low = Math.max(minutes_(rule.start), earliest),
+          high = minutes_(rule.end) - rule.window;
+        const fixed =
+          rule.period && rule.period !== "day"
+            ? rule.fixed
+            : rule.fixed.slice(i, i + 1);
+        for (const b of present) {
+          for (let t = low; t <= high; t++) {
+            if (fixed.length && !fixed.includes(hhmm_(t))) continue;
             if (
               !occupied.some(
                 (s) =>
@@ -1205,6 +1298,7 @@ function generate_(db, date, random) {
               )
             )
               candidates.push([b.id, t]);
+          }
         }
         if (!candidates.length) {
           missing++;
@@ -1224,6 +1318,7 @@ function generate_(db, date, random) {
           }),
         );
       }
+    }
     db.put("generated", key, { date, missing });
   }
 }
@@ -1233,7 +1328,7 @@ function tick_() {
       now = nowLocal_(),
       day = now.slice(0, 10);
     db.action = "Programación automática";
-    generate_(db, day, Math.random);
+    generate_(db, day, Math.random, now.slice(11));
     for (const s of db
       .list("slot")
       .filter(
@@ -1276,7 +1371,7 @@ function tick_() {
   });
 }
 
-// El editor ejecuta initialize_ con la cuenta propietaria. Solo doPost es público.
+// El editor ejecuta instalarNubControl con la cuenta propietaria. La Web App recibe las solicitudes mediante doPost.
 const HEADER = [
   "Entidad",
   "ID",
@@ -1314,9 +1409,11 @@ function dbTimeZone_() {
   return prop_("TIME_ZONE") || "America/Argentina/Buenos_Aires";
 }
 function book_() {
-  return SpreadsheetApp.openById(prop_("SHEET_ID"));
+  const id = (prop_("SHEET_ID") || "").trim();
+  ensure_(/^[A-Za-z0-9_-]+$/.test(id), "Revisá SHEET_ID en Apps Script y ejecutá instalarNubControl desde la hoja.");
+  return SpreadsheetApp.openById(id);
 }
-function initialize_() {
+function instalarNubControl() {
   return locked_(() => {
     if (!prop_("SHEET_ID")) {
       const bound = SpreadsheetApp.getActiveSpreadsheet();

@@ -10,7 +10,7 @@ La inicialización crea la hoja privada Registro con ocho columnas. Cada fila co
 | type | UUID, nombre y preguntas de un control adicional |
 | rule | Mes efectivo, base, bonos, mínimos, umbrales y límites. La primera versión arranca en 2000-01 |
 | report | UUID de operación, UUID de barbero y autor, tipo, fecha y hora locales, respuestas, observaciones, turno opcional, estado y fechas de edición |
-| schedule | UUID, modalidad, cantidad, grupo, ventana de trabajo, días, horarios fijos y plazo |
+| schedule | UUID, modalidad, cantidad por día elegido, semana o mes, grupo, ventana de trabajo, días, horarios fijos y plazo |
 | slot / generated | Turno persistente y marca de generación única por programación y fecha. missing indica turnos sin espacio |
 | absence | Cierre del local o ausencia individual por fecha |
 | plan / import | Jornadas y facturación por barbero y mes, con marca de migración opcional |

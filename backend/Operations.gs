@@ -169,7 +169,12 @@ function dispatch_(db, q) {
     return true;
   }
   ensure_(admin, "Acceso denegado");
-  db.reason = txt_(p.reason, 300);
+  const creation = !p.id && ["user", "schedule"].includes(q.action);
+  db.reason = creation
+    ? q.action === "user"
+      ? "Alta de usuario"
+      : "Alta de programación"
+    : txt_(p.reason, 300);
   switch (q.action) {
     case "user": {
       const old = p.id && db.get("user", p.id),
@@ -256,9 +261,47 @@ function dispatch_(db, q) {
       });
       break;
     }
+    case "minimum": {
+      const m = month_(p.month),
+        type = p.type;
+      ensure_(
+        m >= nowLocal_().slice(0, 7),
+        "Elegí el mes actual o uno posterior",
+      );
+      ensure_(
+        Number.isInteger(p.minimum) && p.minimum >= 1 && p.minimum <= 100,
+        "El mínimo debe ser de 1 a 100 controles",
+      );
+      const r = Object.assign({}, rules_(db, m));
+      if (type === "Servicios") r.serviceMinimum = p.minimum;
+      else if (type === "Limpieza") r.cleanMinimum = p.minimum;
+      else {
+        ensure_(
+          r.custom.some((c) => c.type === type),
+          "Este tipo no tiene un bono configurado",
+        );
+        r.custom = r.custom.map((c) =>
+          c.type === type ? Object.assign({}, c, { minimum: p.minimum }) : c,
+        );
+      }
+      db.put("rule", m, { rules: r });
+      break;
+    }
     case "rule": {
       const m = month_(p.month);
-      ensure_(m > nowLocal_().slice(0, 7), "Elegí un mes futuro");
+      ensure_(
+        m >= nowLocal_().slice(0, 7),
+        "Elegí el mes actual o uno posterior",
+      );
+      const previous = rules_(db, m);
+      if (p.rules.serviceMinimum == null)
+        p.rules.serviceMinimum = previous.serviceMinimum;
+      if (p.rules.cleanMinimum == null)
+        p.rules.cleanMinimum = previous.cleanMinimum;
+      for (const c of p.rules.custom || [])
+        if (c.minimum == null)
+          c.minimum =
+            previous.custom.find((v) => v.type === c.type)?.minimum || 1;
       validRules_(p.rules);
       ensure_(
         p.rules.custom.every((c) => db.get("type", c.type)),
@@ -393,14 +436,12 @@ function view_(db, u, m) {
           .map((x) => Object.assign({}, x, { status: slotState_(x, now) }))
       : [],
     users: admin
-      ? db
-          .list("user")
-          .map((x) =>
-            Object.assign(publicUser_(x), {
-              username: loginName_(x),
-              hasPassword: !!db.get("credential", x.id),
-            }),
-          )
+      ? db.list("user").map((x) =>
+          Object.assign(publicUser_(x), {
+            username: loginName_(x),
+            hasPassword: !!db.get("credential", x.id),
+          }),
+        )
       : [],
     schedules: admin ? db.list("schedule") : [],
     absences: admin ? db.list("absence") : [],

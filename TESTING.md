@@ -2,7 +2,7 @@
 
 ## Resultado de esta entrega
 
-Pasaron las 17 pruebas del backend y las 6 pruebas en Chrome. La compilación estática generó out y se comprobó que instalacion/Code.gs contiene todas las fuentes del backend. La batería comprueba el acceso local, el bloqueo temporal, la renovación de contraseña y las sesiones por rol. Chrome recorre el formulario y los paneles con un backend en memoria. La comprobación con la hoja privada desplegada se describe al final.
+Las pruebas del backend y Chrome incluyen el cupo semanal y mensual, la edición desde la lista y el cambio de reglas y mínimos del mes en curso. La compilación estática generó out y se comprobó que instalacion/Code.gs contiene todas las fuentes del backend. La batería comprueba el acceso local, el bloqueo temporal, la renovación de contraseña y las sesiones por rol. Chrome recorre el formulario y los paneles con un backend en memoria. La comprobación con la hoja privada desplegada se describe al final.
 
 ## Pruebas locales reproducibles
 
@@ -14,7 +14,7 @@ Las pruebas de navegador recorren los paneles por rol, formulario móvil, filtro
 
 ## Aceptación con servicios configurados
 
-1. En una hoja de ensayo ejecutá initialize_ dos veces. Verificá un administrador, una regla inicial y un solo trigger. Conservá esa hoja separada de producción.
+1. En una hoja de ensayo ejecutá instalarNubControl dos veces. Verificá un administrador, una regla inicial y un solo trigger. Conservá esa hoja separada de producción.
 2. Desde Render comprobá un acceso permitido, otro usuario sin alta y el cierre de sesión. Repetí tras desactivar el usuario y después del vencimiento de ocho horas. Verificá que solo la propia identidad se devuelva a un barbero y que una operación administrativa iniciada con cuenta de recepción sea rechazada.
 3. Creá dos barberos y dos cuentas de recepción. Configurá un turno fijo con tiempo suficiente, abrilo en dos dispositivos e intentá completarlo en ambos. Debe existir un solo reporte y un solo turno completado. Repetí con una ausencia, un turno vencido y un día no laborable.
 4. Cargá una excepción de servicio, una falta crítica y una reseña. Revisá cada denominador. Corregí e invalidá un control como administrador. Cotejá el motivo y los estados anteriores y nuevos en auditoría. Exportá los filtros del mes a CSV.

@@ -1,19 +1,18 @@
 import { useState } from "react";
-import { Data, Mutate, categories, typeName } from "./lib";
+import { Data, Mutate } from "./lib";
+import { Schedules } from "./Schedules";
 const ruleLabels: Record<string, string> = {
-  base: "Comisión base (%)",
-  arrivalFull: "Ingreso perfecto (pp)",
-  arrivalPartial: "Ingreso parcial (pp)",
-  arrivalThreshold: "Umbral de ingreso (%)",
-  serviceBonus: "Bono de servicios (pp)",
-  serviceMinimum: "Mínimo de servicios",
-  serviceThreshold: "Cumplimiento de servicios (%)",
-  cleanBonus: "Bono de limpieza (pp)",
-  cleanMinimum: "Mínimo de auditorías",
-  cleanThreshold: "Cumplimiento de limpieza (%)",
-  reviewStep: "Reseñas por escalón",
-  reviewCap: "Máximo de escalones",
-  reviewBonus: "Puntos por escalón",
+  base: "Comisión inicial (%)",
+  arrivalFull: "Puntos que suma la puntualidad perfecta",
+  arrivalPartial: "Puntos que suma la puntualidad parcial",
+  arrivalThreshold: "Llegadas a tiempo para el bono parcial (%)",
+  serviceBonus: "Puntos que suma el bono de servicios",
+  serviceThreshold: "Servicios dentro del tiempo requerido (%)",
+  cleanBonus: "Puntos que suma el bono de limpieza",
+  cleanThreshold: "Ítems de limpieza que deben cumplirse (%)",
+  reviewStep: "Reseñas válidas por aumento",
+  reviewCap: "Cantidad máxima de aumentos por reseñas",
+  reviewBonus: "Puntos que suma cada aumento",
   limits: "Límites por servicio, en minutos",
 };
 export function Admin({
@@ -27,12 +26,10 @@ export function Admin({
 }) {
   const [tab, setTab] = useState("Equipo"),
     [userId, U] = useState(""),
-    [sid, S] = useState(""),
     [bid, B] = useState(d.results[0]?.id || ""),
     [file, F] = useState(""),
     [level, L] = useState(d.levels[0]);
   const user = d.users.find((x) => x.id === userId),
-    schedule = d.schedules.find((x) => x.id === sid),
     barber = d.results.find((x) => x.id === bid),
     photo = d.images.find((x) => x.id === bid + "/" + level)?.url;
   const barberSelect = (
@@ -114,7 +111,9 @@ export function Admin({
           </button>
         ))}
       </div>
-      {tab === "Auditoría" ? (
+      {tab === "Programación" ? (
+        <Schedules d={d} month={month} mutate={mutate} />
+      ) : tab === "Auditoría" ? (
         <>
           {!d.audit.length && <p>Sin movimientos en el período.</p>}
           {d.audit.map((a, i) => (
@@ -138,13 +137,13 @@ export function Admin({
         </>
       ) : (
         <form
-          key={[tab, userId, sid, bid, month].join("/")}
+          key={[tab, userId, bid, month].join("/")}
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget;
             const f = new FormData(form),
               v = Object.fromEntries(f),
-              reason = String(v.reason),
+              reason = String(v.reason || ""),
               num = (k: string) => Number(v[k]);
             let action = "",
               p: Record<string, unknown> = {};
@@ -168,39 +167,25 @@ export function Admin({
                 p = {
                   month: v.effective,
                   rules: Object.fromEntries(
-                    Object.keys(d.rules).map((k) => [
-                      k,
-                      k === "custom"
-                        ? d.types
-                            .filter((t) => f.has("enable" + t.id))
-                            .map((t) => ({
-                              type: t.id,
-                              minimum: num("min" + t.id),
-                              threshold: num("pct" + t.id),
-                              bonus: num("bon" + t.id),
-                            }))
-                        : k === "limits"
-                          ? String(v[k]).split(",").map(Number)
-                          : num(k),
-                    ]),
+                    Object.keys(d.rules)
+                      .filter(
+                        (k) => k !== "serviceMinimum" && k !== "cleanMinimum",
+                      )
+                      .map((k) => [
+                        k,
+                        k === "custom"
+                          ? d.types
+                              .filter((t) => f.has("enable" + t.id))
+                              .map((t) => ({
+                                type: t.id,
+                                threshold: num("pct" + t.id),
+                                bonus: num("bon" + t.id),
+                              }))
+                          : k === "limits"
+                            ? String(v[k]).split(",").map(Number)
+                            : num(k),
+                      ]),
                   ),
-                };
-                break;
-              case "Programación":
-                action = "schedule";
-                p = {
-                  ...v,
-                  id: sid,
-                  count: num("count"),
-                  window: num("window"),
-                  barbers: f.getAll("barbers"),
-                  days: f.getAll("days").map(Number),
-                  each: f.has("each"),
-                  active: f.has("active"),
-                  fixed: String(v.fixed || "")
-                    .split(",")
-                    .map((x) => x.trim())
-                    .filter(Boolean),
                 };
                 break;
               case "Calendario":
@@ -346,10 +331,30 @@ export function Admin({
           )}
           {tab === "Reglas" && (
             <>
-              {field("Vigencia desde el mes", "effective", "month")}
+              <label>
+                Aplicar a partir de
+                <input
+                  type="month"
+                  name="effective"
+                  min={d.now.slice(0, 7)}
+                  defaultValue={
+                    month >= d.now.slice(0, 7) ? month : d.now.slice(0, 7)
+                  }
+                  required
+                />
+              </label>
+              <p>
+                Si elegís el mes actual, se recalculan las comisiones
+                provisionales de ese mes. Un bono de 2 puntos lleva una comisión
+                del 32 % al 34 %. Los mínimos mensuales se configuran en
+                Programación.
+              </p>
               <div className="grid2">
                 {Object.entries(d.rules)
-                  .filter(([k]) => k !== "custom")
+                  .filter(
+                    ([k]) =>
+                      !["custom", "serviceMinimum", "cleanMinimum"].includes(k),
+                  )
                   .map(([k, v]) =>
                     field(
                       ruleLabels[k],
@@ -373,12 +378,6 @@ export function Admin({
                       Incluir en la comisión
                     </label>
                     {field(
-                      "Controles mínimos",
-                      "min" + t.id,
-                      "number",
-                      c?.minimum ?? 1,
-                    )}
-                    {field(
                       "Cumplimiento requerido (%)",
                       "pct" + t.id,
                       "number",
@@ -393,111 +392,6 @@ export function Admin({
                   </fieldset>
                 );
               })}
-            </>
-          )}
-          {tab === "Programación" && (
-            <>
-              {d.unassigned?.map((v) => (
-                <p className="notice" key={v.id}>
-                  {v.date} · {v.missing} controles sin espacio en la ventana de
-                  trabajo.
-                </p>
-              ))}
-              <label>
-                Programación
-                <select value={sid} onChange={(e) => S(e.target.value)}>
-                  <option value="">Crear programación</option>
-                  {d.schedules.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {typeName(d, s.type)} · {s.start}–{s.end} ·{" "}
-                      {s.active ? "Activa" : "Inactiva"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Tipo
-                <select name="type" defaultValue={schedule?.type}>
-                  {[...categories, ...d.types.map((t) => t.id)].map((k) => (
-                    <option value={k} key={k}>
-                      {typeName(d, k)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="grid2">
-                {field(
-                  "Cantidad diaria",
-                  "count",
-                  "number",
-                  schedule?.count ?? 1,
-                )}
-                {field(
-                  "Plazo en minutos",
-                  "window",
-                  "number",
-                  schedule?.window ?? 15,
-                )}
-                {field("Desde", "start", "time", schedule?.start ?? "10:00")}
-                {field("Hasta", "end", "time", schedule?.end ?? "18:00")}
-              </div>
-              {field(
-                "Horas fijas separadas por coma (vacío para aleatorio)",
-                "fixed",
-                "text",
-                schedule?.fixed.join(", ") || "",
-                false,
-              )}
-              <fieldset>
-                <legend>Días de aplicación</legend>
-                {["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"].map(
-                  (x, i) => (
-                    <label key={x}>
-                      <input
-                        type="checkbox"
-                        name="days"
-                        value={i}
-                        defaultChecked={
-                          schedule ? schedule.days.includes(i) : i > 0
-                        }
-                      />
-                      {x}
-                    </label>
-                  ),
-                )}
-              </fieldset>
-              <fieldset>
-                <legend>Barberos incluidos (vacío para todos)</legend>
-                {d.results
-                  .filter((b) => b.active)
-                  .map((b) => (
-                    <label key={b.id}>
-                      <input
-                        name="barbers"
-                        type="checkbox"
-                        value={b.id}
-                        defaultChecked={schedule?.barbers.includes(b.id)}
-                      />
-                      {b.name}
-                    </label>
-                  ))}
-              </fieldset>
-              <label>
-                <input
-                  type="checkbox"
-                  name="each"
-                  defaultChecked={schedule?.each ?? true}
-                />{" "}
-                Cantidad por barbero
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  name="active"
-                  defaultChecked={schedule?.active ?? true}
-                />{" "}
-                Programación activa
-              </label>
             </>
           )}
           {tab === "Calendario" && (
@@ -541,7 +435,7 @@ export function Admin({
               <small>
                 Los controles adicionales se guardan con resultado y
                 observaciones. Podés vincular un bono a este tipo en Reglas para
-                un período futuro.
+                el mes actual o uno posterior.
               </small>
             </>
           )}
@@ -598,7 +492,8 @@ export function Admin({
               </label>
             </>
           )}
-          {field("Motivo para la auditoría", "reason")}
+          {(tab !== "Equipo" || userId) &&
+            field("Motivo para la auditoría", "reason")}
           <button>
             {tab === "Fotografías" && !file && photo
               ? "Eliminar fotografía"

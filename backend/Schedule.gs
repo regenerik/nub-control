@@ -33,10 +33,11 @@ function saveSchedule_(db, p) {
       end - start >= p.window,
     "Horario o plazo inválido",
   );
+  const period = choice_(p.period || "day", ["day", "week", "month"]);
   const fixed = Array.from(new Set(p.fixed || []));
   ensure_(
     !fixed.length ||
-      (fixed.length === p.count &&
+      ((period !== "day" || fixed.length === p.count) &&
         fixed.every(
           (t) => minutes_(t) >= start && minutes_(t) + p.window <= end,
         )),
@@ -47,6 +48,7 @@ function saveSchedule_(db, p) {
   if (p.id) ensure_(db.get("schedule", p.id), "Programación inexistente");
   db.put("schedule", p.id || uid_(), {
     type,
+    period,
     days: p.days,
     start: p.start,
     end: p.end,
@@ -65,11 +67,55 @@ function unavailable_(db, id, d) {
     !db.get("user", id)?.active
   );
 }
-function generate_(db, date, random) {
-  const day = new Date(date + "T12:00:00Z").getUTCDay(),
-    occupied = db
-      .list("slot")
-      .filter((s) => s.date === date && s.status !== "Cancelado");
+// UTC calendar arithmetic on the local business date avoids DST offsets.
+function calendarPeriod_(date, period) {
+  const start = new Date(date + "T12:00:00Z"),
+    end = new Date(start);
+  if (period === "week") {
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    end.setTime(start.getTime());
+    end.setUTCDate(end.getUTCDate() + 6);
+  } else {
+    start.setUTCDate(1);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  }
+  return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
+}
+function quantityToday_(rule, date, group, db, random) {
+  if (!rule.period || rule.period === "day") return rule.count;
+  const [first, last] = calendarPeriod_(date, rule.period);
+  const used = db
+    .list("slot")
+    .filter(
+      (s) =>
+        s.schedule === rule.id &&
+        s.date >= first &&
+        s.date <= last &&
+        (!rule.each || s.barber === group[0].id),
+    ).length;
+  const left = Math.max(0, rule.count - used);
+  let days = 0;
+  for (
+    const cursor = new Date(date + "T12:00:00Z");
+    cursor.toISOString().slice(0, 10) <= last;
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+  ) {
+    const day = cursor.toISOString().slice(0, 10);
+    if (
+      rule.days.includes(cursor.getUTCDay()) &&
+      group.some((b) => !unavailable_(db, b.id, day))
+    )
+      days++;
+  }
+  if (!days) return 0;
+  return Math.floor(left / days) + Number(random() < (left % days) / days);
+}
+function generate_(db, date, random, currentTime) {
+  const day = new Date(date + "T12:00:00Z").getUTCDay();
+  const occupied = db
+    .list("slot")
+    .filter((s) => s.date === date && s.status !== "Cancelado");
+  const earliest = currentTime ? minutes_(currentTime) : 0;
   for (const rule of db
     .list("schedule")
     .filter((s) => s.active && s.days.includes(day))) {
@@ -79,21 +125,27 @@ function generate_(db, date, random) {
       .list("user")
       .filter(
         (b) =>
+          b.active &&
           b.role === "Barbero" &&
-          !unavailable_(db, b.id, date) &&
           (!rule.barbers.length || rule.barbers.includes(b.id)),
       );
-    let missing = 0;
     const groups = rule.each ? barbers.map((b) => [b]) : [barbers];
-    for (const group of groups)
-      for (let i = 0; i < rule.count; i++) {
+    let missing = 0;
+    for (const group of groups) {
+      const present = group.filter((b) => !unavailable_(db, b.id, date));
+      if (!present.length) continue;
+      const count = quantityToday_(rule, date, group, db, random);
+      for (let i = 0; i < count; i++) {
         const candidates = [];
-        for (const b of group) {
-          const low = rule.fixed.length
-              ? minutes_(rule.fixed[i])
-              : minutes_(rule.start),
-            high = rule.fixed.length ? low : minutes_(rule.end) - rule.window;
-          for (let t = low; t <= high; t++)
+        const low = Math.max(minutes_(rule.start), earliest),
+          high = minutes_(rule.end) - rule.window;
+        const fixed =
+          rule.period && rule.period !== "day"
+            ? rule.fixed
+            : rule.fixed.slice(i, i + 1);
+        for (const b of present) {
+          for (let t = low; t <= high; t++) {
+            if (fixed.length && !fixed.includes(hhmm_(t))) continue;
             if (
               !occupied.some(
                 (s) =>
@@ -103,6 +155,7 @@ function generate_(db, date, random) {
               )
             )
               candidates.push([b.id, t]);
+          }
         }
         if (!candidates.length) {
           missing++;
@@ -122,6 +175,7 @@ function generate_(db, date, random) {
           }),
         );
       }
+    }
     db.put("generated", key, { date, missing });
   }
 }
@@ -131,7 +185,7 @@ function tick_() {
       now = nowLocal_(),
       day = now.slice(0, 10);
     db.action = "Programación automática";
-    generate_(db, day, Math.random);
+    generate_(db, day, Math.random, now.slice(11));
     for (const s of db
       .list("slot")
       .filter(

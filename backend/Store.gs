@@ -1,4 +1,4 @@
-// El editor ejecuta initialize_ con la cuenta propietaria. Solo doPost es público.
+// El editor ejecuta instalarNubControl con la cuenta propietaria. La Web App recibe las solicitudes mediante doPost.
 const HEADER = [
   "Entidad",
   "ID",
@@ -36,9 +36,11 @@ function dbTimeZone_() {
   return prop_("TIME_ZONE") || "America/Argentina/Buenos_Aires";
 }
 function book_() {
-  return SpreadsheetApp.openById(prop_("SHEET_ID"));
+  const id = (prop_("SHEET_ID") || "").trim();
+  ensure_(/^[A-Za-z0-9_-]+$/.test(id), "Revisá SHEET_ID en Apps Script y ejecutá instalarNubControl desde la hoja.");
+  return SpreadsheetApp.openById(id);
 }
-function initialize_() {
+function instalarNubControl() {
   return locked_(() => {
     if (!prop_("SHEET_ID")) {
       const bound = SpreadsheetApp.getActiveSpreadsheet();

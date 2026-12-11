@@ -30,6 +30,7 @@ export type Slot = {
   status: string;
 };
 export type Schedule = {
+  period?: "day" | "week" | "month";
   id: string;
   type: string;
   days: number[];

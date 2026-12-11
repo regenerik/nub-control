@@ -85,7 +85,9 @@ export function Overview({ d }: { d: Data }) {
           <article key={s.type}>
             <header className="section">
               <h3>{typeName(d, s.type)}</h3>
-              <b className="lime">+{s.bonus} pp</b>
+              <b className="lime">
+                +{s.bonus} {s.bonus === 1 ? "punto" : "puntos"}
+              </b>
             </header>
             <p>
               {targets[i] ||

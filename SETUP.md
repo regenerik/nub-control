@@ -8,11 +8,11 @@ Creá una carpeta del proyecto y, dentro, una **hoja de cálculo privada** para 
 
 1. Pegá el contenido completo de [instalacion/Code.gs](instalacion/Code.gs) en el archivo Código del editor. El archivo incluye las bibliotecas. En Configuración del proyecto activá la visualización de appsscript.json y copiá el [manifiesto](backend/appsscript.json).
 2. En **Configuración del proyecto → Propiedades de la secuencia de comandos**, agregá `INITIAL_ADMIN_PASSWORD` con una contraseña de al menos 10 caracteres y hasta 72 bytes. El usuario inicial es **admin**. Si preferís otro nombre, agregá `INITIAL_ADMIN_USER`.
-3. Guardá y ejecutá **initialize_** desde el editor. Autorizá el acceso a tu hoja y los permisos del script. El inicializador crea la estructura y el administrador, guarda la contraseña con bcrypt, retira la propiedad temporal e instala el disparador. Podés volver a ejecutarlo.
+3. Guardá y ejecutá **instalarNubControl** desde el editor. Autorizá el acceso a tu hoja y los permisos del script. El inicializador crea la estructura y el administrador, guarda la contraseña con bcrypt, retira la propiedad temporal e instala el disparador. Podés volver a ejecutarlo.
 4. Elegí **Implementar → Nueva implementación → Aplicación web**. Seleccioná **ejecutar como yo** y acceso para **cualquier persona**. Copiá la dirección que termina en **/exec**. La API verifica usuario, contraseña, sesión y rol.
 5. Después de publicar en Render, ingresá con el usuario inicial. En **Administración → Equipo** creá cada usuario, elegí su rol y asignale su contraseña. Para restablecer una clave, editá ese usuario e ingresá una nueva. Si el propietario pierde su propio acceso, puede definir las dos propiedades iniciales y ejecutar **resetAdminPassword_** desde el editor.
 
-**Actualización de una instalación anterior.** Conservá la hoja y la implementación. Reemplazá los scripts anteriores por el archivo unificado (evitá duplicar funciones y constantes), actualizá el manifiesto, configurá la contraseña inicial y ejecutá initialize_. Si hay varios administradores anteriores, indicá el correo del administrador elegido como INITIAL_ADMIN_USER. Las cuentas previas conservan su ID y su historial. Entrá al panel y asignales usuario y contraseña antes de que vuelvan a ingresar. Actualizá la implementación con una versión nueva y republicá el frontend. En los dispositivos de recepción volvé a pulsar **Habilitar avisos**.
+**Actualización de una instalación anterior.** Conservá la hoja y la implementación. Reemplazá los scripts anteriores por el archivo unificado (evitá duplicar funciones y constantes), actualizá el manifiesto, configurá la contraseña inicial y ejecutá instalarNubControl. Si hay varios administradores anteriores, indicá el correo del administrador elegido como INITIAL_ADMIN_USER. Las cuentas previas conservan su ID y su historial. Entrá al panel y asignales usuario y contraseña antes de que vuelvan a ingresar. Actualizá la implementación con una versión nueva y republicá el frontend. En los dispositivos de recepción volvé a pulsar **Habilitar avisos**.
 
 ## 3. Cloudinary
 
@@ -33,10 +33,11 @@ Desde Agenda, recepción puede pulsar **Habilitar avisos** en cada dispositivo. 
 
 ## Operación del local
 
-- En **Programación** elegí el rubro, días, franja, cantidad, plazo, barberos y alcance. Dejá vacías las horas fijas para distribuir al azar. Para turnos laborales distintos, creá configuraciones por grupos. Los cambios se aplican en la próxima generación. Cancelá explícitamente turnos vigentes que ya no correspondan.
+- En **Programación** se listan las programaciones vigentes. Elegí **Editar** para cambiar una o **Nueva programación** para crearla. En días específicos, la cantidad es por día elegido. En días aleatorios, elegí un total por semana (lunes a domingo) o mes calendario y marcá los días habilitados para el sorteo. El horario puede ser fijo o al azar en ambos casos. La cantidad se puede aplicar a cada barbero o repartirse entre el equipo. Los turnos ya generados se conservan; podés cancelarlos en Agenda.
+- En **Programación → Mínimos para la comisión**, seleccioná el tipo de control y guardá el mínimo por barbero para el período de la pantalla. Dos programaciones del mismo tipo comparten ese mínimo. La cantidad de turnos a generar se configura por separado.
 - Registrá ausencias y cierres del local en **Calendario**. El trigger cancela los turnos abiertos afectados. Un turno vencido queda en la agenda sin generar un reporte negativo.
 - En **Liquidación** cargá la facturación y las jornadas evaluables, excluyendo excepciones autorizadas. Al mes siguiente revisá las semanas y aprobá el período. Para una corrección elegí Reabrir el mes y dejá el motivo. Consultá la auditoría y volvé a aprobarlo.
-- En **Reglas** elegí el primer mes de aplicación futuro. Los tipos adicionales admiten preguntas propias y bonos futuros. Los cambios de usuario, contraseña, rol y activación invalidan sesiones existentes.
+- En **Reglas** elegí el mes actual o uno posterior como inicio de vigencia. Los tipos adicionales admiten preguntas propias y bonos. Los cambios de usuario, contraseña, rol y activación invalidan sesiones existentes.
 
 ## Recuperar los importes originales
 
