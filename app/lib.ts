@@ -123,7 +123,7 @@ export const currency = (n: number | null) =>
 export const fmtDate = (d: string) =>
   d.slice(0, 10).split("-").reverse().join("/");
 export const typeName = (d: Data, id: string) =>
-  d.types.find((t) => t.id === id)?.name || id;
+  d.types.find((t) => t.id === id)?.name || (id==="Ingresos"?"Puntualidad":id==="Servicios"?"Servicio en horario":id);
 export async function api<T>(action: string, data: unknown = {}): Promise<T> {
   const url = process.env.NEXT_PUBLIC_API_URL;
   if (!url) throw Error("Falta configurar la URL de Apps Script.");

@@ -62,6 +62,7 @@ function score_(type, a, r) {
         ? [0, 0]
         : [Number(a.resultado === "Cumple"), 1];
     case "Servicios":
+      if(a.estado)return a.estado==="Justificado"?[0,0]:[Number(a.estado==="En horario"),1];
       return a.excepcion === "Sí"
         ? [0, 0]
         : [
@@ -102,14 +103,15 @@ function result_(reports, r, plan) {
     },
   );
   const [a, s, c, v] = stats;
-  const exact = plan.days > 0 && a.n === plan.days;
+  const hasMinimum = r.arrivalMinimum > 0;
+  const coverage = hasMinimum ? a.n >= r.arrivalMinimum : plan.days > 0 && a.n === plan.days;
   const critical = reports.filter(
     (x) =>
       x.status === "Completado" &&
       x.type === "Limpieza" &&
       x.answers.critica === "Sí",
   ).length;
-  a.bonus = exact
+  a.bonus = coverage
     ? a.ok === a.n
       ? r.arrivalFull
       : a.ok * 100 >= a.n * r.arrivalThreshold
@@ -137,7 +139,7 @@ function result_(reports, r, plan) {
     Math.round((r.base + stats.reduce((t, x) => t + x.bonus, 0)) * 100) / 100;
   const maximum = levels_(r).slice(-1)[0];
   let ceiling = maximum - (critical ? r.cleanBonus : 0);
-  if (plan.days > 0) {
+  if (!hasMinimum && plan.days > 0) {
     const missed = a.n - a.ok;
     const potential =
       a.n > plan.days
@@ -149,6 +151,7 @@ function result_(reports, r, plan) {
             : 0;
     ceiling -= r.arrivalFull - potential;
   }
+  if(hasMinimum && a.n>a.ok)ceiling-=r.arrivalFull-r.arrivalPartial;
   return {
     stats,
     rate,
@@ -156,7 +159,7 @@ function result_(reports, r, plan) {
     maximum,
     ceiling,
     critical,
-    covered: exact && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
+    covered: coverage && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
     payout: plan.revenue == null ? null : (plan.revenue * rate) / 100,
   };
 }

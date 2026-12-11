@@ -6,13 +6,13 @@ export function Overview({ d }: { d: Data }) {
   if (!b) return <p className="empty">Todavía no hay barberos registrados.</p>;
   const r = d.rules,
     targets = [
-      "Todas las jornadas previstas · " +
+      (r.arrivalMinimum ? r.arrivalMinimum+" controles como mínimo · " : "Todas las jornadas previstas · ") +
         r.arrivalThreshold +
         " % o 100 % de puntualidad",
       r.serviceMinimum +
         " servicios válidos · " +
         r.serviceThreshold +
-        " % dentro del tiempo",
+        " % en horario",
       r.cleanMinimum +
         " auditorías · " +
         r.cleanThreshold +
@@ -120,7 +120,7 @@ export function Overview({ d }: { d: Data }) {
             <small>
               {s.positive} positivos · {s.negative} negativos
             </small>
-            {i === 0 && (
+            {i === 0 && !r.arrivalMinimum && (
               <small>Jornadas previstas · {b.plan.days ?? "sin cargar"}</small>
             )}
             {i === 2 && <small>Faltas críticas · {b.critical}</small>}

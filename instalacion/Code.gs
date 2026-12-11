@@ -411,10 +411,7 @@ function answers_(type, a, db) {
       out.resultado = choice_(a.resultado, [...pass, "Justificado"]);
       break;
     case "Servicios":
-      out.servicio = choice_(a.servicio, SERVICES);
-      out.minutos = Number(a.minutos);
-      ensure_(out.minutos > 0 && out.minutos <= 1440, "Duración inválida");
-      out.excepcion = choice_(a.excepcion, yn);
+      out.estado=choice_(a.estado,["En horario","Atrasado","Justificado"]);
       break;
     case "Limpieza":
       out.momento = txt_(a.momento, 100);
@@ -538,7 +535,8 @@ function dispatch_(db, q) {
   }
   ensure_(admin, "Acceso denegado");
   const creation = !p.id && ["user", "schedule"].includes(q.action);
-  db.reason = creation
+  const automaticReasons={plan:"Actualización de facturación y jornadas",close:"Aprobación del cierre",reopen:"Reapertura del mes",rule:"Actualización de reglas",photo:p.file?"Carga de fotografía":"Eliminación de fotografía"};
+  db.reason = Object.prototype.hasOwnProperty.call(automaticReasons,q.action)?automaticReasons[q.action]:creation
     ? q.action === "user"
       ? "Alta de usuario"
       : "Alta de programación"
@@ -637,11 +635,13 @@ function dispatch_(db, q) {
         "Elegí el mes actual o uno posterior",
       );
       ensure_(
-        Number.isInteger(p.minimum) && p.minimum >= 1 && p.minimum <= 100,
+        (type==="Ingresos" && p.minimum===null) || (Number.isInteger(p.minimum) && p.minimum >= 1 && p.minimum <= (type==="Ingresos"?31:100)),
         "El mínimo debe ser de 1 a 100 controles",
       );
       const r = Object.assign({}, rules_(db, m));
-      if (type === "Servicios") r.serviceMinimum = p.minimum;
+      if(type==="Ingresos")r.arrivalMinimum=p.minimum;
+      else if(type==="Reseñas")r.reviewStep=p.minimum;
+      else if (type === "Servicios") r.serviceMinimum = p.minimum;
       else if (type === "Limpieza") r.cleanMinimum = p.minimum;
       else {
         ensure_(
@@ -662,6 +662,9 @@ function dispatch_(db, q) {
         "Elegí el mes actual o uno posterior",
       );
       const previous = rules_(db, m);
+      p.rules.arrivalMinimum=previous.arrivalMinimum??null;
+      p.rules.limits=previous.limits;
+      if(p.rules.reviewStep==null)p.rules.reviewStep=previous.reviewStep;
       if (p.rules.serviceMinimum == null)
         p.rules.serviceMinimum = previous.serviceMinimum;
       if (p.rules.cleanMinimum == null)
@@ -994,6 +997,7 @@ function score_(type, a, r) {
         ? [0, 0]
         : [Number(a.resultado === "Cumple"), 1];
     case "Servicios":
+      if(a.estado)return a.estado==="Justificado"?[0,0]:[Number(a.estado==="En horario"),1];
       return a.excepcion === "Sí"
         ? [0, 0]
         : [
@@ -1034,14 +1038,15 @@ function result_(reports, r, plan) {
     },
   );
   const [a, s, c, v] = stats;
-  const exact = plan.days > 0 && a.n === plan.days;
+  const hasMinimum = r.arrivalMinimum > 0;
+  const coverage = hasMinimum ? a.n >= r.arrivalMinimum : plan.days > 0 && a.n === plan.days;
   const critical = reports.filter(
     (x) =>
       x.status === "Completado" &&
       x.type === "Limpieza" &&
       x.answers.critica === "Sí",
   ).length;
-  a.bonus = exact
+  a.bonus = coverage
     ? a.ok === a.n
       ? r.arrivalFull
       : a.ok * 100 >= a.n * r.arrivalThreshold
@@ -1069,7 +1074,7 @@ function result_(reports, r, plan) {
     Math.round((r.base + stats.reduce((t, x) => t + x.bonus, 0)) * 100) / 100;
   const maximum = levels_(r).slice(-1)[0];
   let ceiling = maximum - (critical ? r.cleanBonus : 0);
-  if (plan.days > 0) {
+  if (!hasMinimum && plan.days > 0) {
     const missed = a.n - a.ok;
     const potential =
       a.n > plan.days
@@ -1081,6 +1086,7 @@ function result_(reports, r, plan) {
             : 0;
     ceiling -= r.arrivalFull - potential;
   }
+  if(hasMinimum && a.n>a.ok)ceiling-=r.arrivalFull-r.arrivalPartial;
   return {
     stats,
     rate,
@@ -1088,7 +1094,7 @@ function result_(reports, r, plan) {
     maximum,
     ceiling,
     critical,
-    covered: exact && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
+    covered: coverage && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
     payout: plan.revenue == null ? null : (plan.revenue * rate) / 100,
   };
 }

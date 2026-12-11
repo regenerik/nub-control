@@ -38,3 +38,7 @@ Todos muestran «Revisar cobertura». La comisión definitiva está vacía. Ning
 - El propietario asigna la autorización de cierre mediante el rol Administrador. La cuenta inicial puede otorgar ese rol. La corrección exige reabrir, justificar, corregir y volver a aprobar.
 - Los cambios de parámetros entran en vigor desde el mes en curso o uno posterior. Se pueden crear tipos adicionales y asociarles un mínimo, un umbral y puntos en una nueva versión. La suma de los niveles se recalcula en el servidor.
 - La aplicación distingue una auditoría negativa de la cantidad de ítems fallidos. La comisión usa los ítems. La evolución diaria reconstruye las tasas con los datos vigentes del período, incluidas las correcciones y jornadas previstas actuales.
+
+## Controles actuales
+
+Recepción marca En horario, Atrasado o Justificado al observar un servicio. Los justificados se excluyen del porcentaje. Los reportes antiguos con servicio y minutos se evalúan con sus límites históricos. El mínimo mensual de puntualidad, si se configura, reemplaza la cobertura exacta de jornadas por un mínimo de registros evaluables; se mantienen los porcentajes de cumplimiento para los bonos. Si se deja vacío se aplica la cobertura por jornadas. El mínimo de reseñas define cada escalón.

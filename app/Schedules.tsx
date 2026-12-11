@@ -15,15 +15,16 @@ export function Schedules({
   month: string;
   mutate: Mutate;
 }) {
-  const [editing, setEditing] = useState<string | null>(null),
-    [target, setTarget] = useState("Limpieza");
+  const [editing, setEditing] = useState<string | null>(null);
   const items = d.schedules;
   const minimums = [
     { type: "Limpieza", minimum: Number(d.rules.cleanMinimum) },
     { type: "Servicios", minimum: Number(d.rules.serviceMinimum) },
+    {type:"Reseñas",minimum:Number(d.rules.reviewStep)},
+    {type:"Ingresos",minimum:Number(d.rules.arrivalMinimum)||null},
     ...(d.rules.custom || []),
   ];
-  const selected = minimums.find((c) => c.type === target) || minimums[0];
+
   function list(items: Schedule[]) {
     return items.map((s) => (
       <article className="row" key={s.id}>
@@ -90,52 +91,10 @@ export function Schedules({
           {v.date} · {v.missing} controles sin espacio en la franja.
         </p>
       ))}
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          await mutate("minimum", {
-            month,
-            type: selected.type,
-            minimum: Number(f.get("minimum")),
-            reason:
-              "Ajuste del mínimo mensual de " + typeName(d, selected.type),
-          });
-        }}
-      >
-        <h3>Mínimos para la comisión · {month}</h3>
-        <p>
-          Controles válidos que necesita cada barbero en el mes para optar al
-          bono. Se cuentan juntos los controles manuales y los de todas las
-          programaciones del mismo tipo.
-        </p>
-        <label>
-          Tipo de control
-          <select
-            value={selected.type}
-            onChange={(e) => setTarget(e.target.value)}
-          >
-            {minimums.map((c) => (
-              <option key={c.type} value={c.type}>
-                {typeName(d, c.type)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Mínimo mensual por barbero
-          <input
-            key={month + selected.type + selected.minimum}
-            name="minimum"
-            type="number"
-            min={1}
-            max={100}
-            defaultValue={selected.minimum}
-            required
-          />
-        </label>
-        <button disabled={month < d.now.slice(0, 7)}>Guardar mínimo</button>
-      </form>
+      <section><h3>Mínimos para la comisión · {month}</h3>
+      <p>Por barbero y por mes. En reseñas, el mínimo es la cantidad por cada aumento. En puntualidad, un campo vacío usa las jornadas previstas en Liquidación.</p>
+      {minimums.map(row=><form className="minimum-row" key={month+row.type} onSubmit={async e=>{e.preventDefault();const value=new FormData(e.currentTarget).get("minimum");await mutate("minimum",{month,type:row.type,minimum:value===""?null:Number(value),reason:"Ajuste del mínimo de "+typeName(d,row.type)});}}>
+      <label htmlFor={"min-"+row.type}>{typeName(d,row.type)}</label><input id={"min-"+row.type} key={String(row.minimum)} type="number" name="minimum" min={1} max={row.type==="Ingresos"?31:100} required={row.type!=="Ingresos"} defaultValue={row.minimum??""} placeholder="Jornadas previstas"/><button disabled={month<d.now.slice(0,7)} aria-label={"Guardar mínimo de "+typeName(d,row.type)}>Guardar</button></form>)}</section>
     </>
   );
 }

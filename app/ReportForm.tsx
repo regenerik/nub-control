@@ -23,11 +23,7 @@ export function ReportForm({
       ["resultado", "Resultado", [...pass, "Justificado"]],
     );
   else if (type === "Servicios")
-    fields.push(
-      ["servicio", "Servicio", d.services],
-      ["minutos", "Duración real en minutos", "number"],
-      ["excepcion", "Excepción justificada", yn],
-    );
+    fields.push(["estado","¿Cómo va el servicio en este momento?",["En horario","Atrasado","Justificado"]]);
   else if (type === "Limpieza")
     fields.push(
       ["momento", "Momento del control", "text"],
@@ -56,8 +52,6 @@ export function ReportForm({
         const answers = Object.fromEntries(
           fields.map(([k]) => [k, f.get("a." + k)]),
         );
-        if (old && !confirm("¿Guardar esta corrección y recalcular el mes?"))
-          return;
         if (
           await mutate("report", {
             ...Object.fromEntries(f),
@@ -131,7 +125,7 @@ export function ReportForm({
             {Array.isArray(options) ? (
               <select
                 name={"a." + k}
-                defaultValue={old?.answers[k] || ""}
+                defaultValue={old?.answers[k] || (k==="estado" && old ? (!old.score[1]?"Justificado":old.score[0]?"En horario":"Atrasado") : "")}
                 required
               >
                 <option value="">Elegir…</option>

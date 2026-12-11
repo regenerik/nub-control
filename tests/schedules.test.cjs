@@ -109,3 +109,18 @@ test("Reglas y mínimos desde el mes en curso, con conservación del mes anterio
   });
   assert.equal(db.reason, "Alta de usuario");
 });
+
+test("Servicio observado, mínimos de puntualidad y escalones de reseñas",()=>{
+ const {c,db,call}=fixture(),month="2026-12";
+ for(const [estado,expected] of [["En horario",[1,1]],["Atrasado",[0,1]],["Justificado",[0,0]]]){
+ const a=c.answers_("Servicios",{estado},db);
+ assert.deepEqual(Array.from(c.score_("Servicios",a,c.rules)),expected);
+ }
+ for(const [type,minimum] of [["Ingresos",2],["Reseñas",3]])call("a","minimum",{month,type,minimum});
+ const r=c.rules_(db,month),report=(type,answers)=>({type,answers,status:"Completado"});
+ const rows=[report("Ingresos",{resultado:"Cumple"}),...Array.from({length:6},()=>report("Reseñas",{valida:"Sí"}))];
+ assert.equal(c.result_(rows,r,{}).rate,34);
+ rows.push(report("Ingresos",{resultado:"Cumple"}));assert.equal(c.result_(rows,r,{}).rate,36);
+ call("a","minimum",{month,type:"Ingresos",minimum:null});assert.equal(c.result_(rows,c.rules_(db,month),{}).rate,34);
+ call("a","plan",{month,barber:"b",days:2,revenue:1000,reason:undefined});assert.ok(db.reason);
+});

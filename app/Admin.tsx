@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Data, Mutate } from "./lib";
 import { Schedules } from "./Schedules";
+const managedElsewhere=["limits","arrivalMinimum","serviceMinimum","cleanMinimum","reviewStep"];
 const ruleLabels: Record<string, string> = {
   base: "Comisión inicial (%)",
   arrivalFull: "Puntos que suma la puntualidad perfecta",
@@ -10,10 +11,8 @@ const ruleLabels: Record<string, string> = {
   serviceThreshold: "Servicios dentro del tiempo requerido (%)",
   cleanBonus: "Puntos que suma el bono de limpieza",
   cleanThreshold: "Ítems de limpieza que deben cumplirse (%)",
-  reviewStep: "Reseñas válidas por aumento",
   reviewCap: "Cantidad máxima de aumentos por reseñas",
   reviewBonus: "Puntos que suma cada aumento",
-  limits: "Límites por servicio, en minutos",
 };
 export function Admin({
   d,
@@ -169,7 +168,7 @@ export function Admin({
                   rules: Object.fromEntries(
                     Object.keys(d.rules)
                       .filter(
-                        (k) => k !== "serviceMinimum" && k !== "cleanMinimum",
+                        (k) => !managedElsewhere.includes(k),
                       )
                       .map((k) => [
                         k,
@@ -181,9 +180,7 @@ export function Admin({
                                 threshold: num("pct" + t.id),
                                 bonus: num("bon" + t.id),
                               }))
-                          : k === "limits"
-                            ? String(v[k]).split(",").map(Number)
-                            : num(k),
+                          : num(k),
                       ]),
                   ),
                 };
@@ -212,8 +209,6 @@ export function Admin({
                 p = { barber: bid, month, level, file };
                 break;
             }
-            if (!confirm("¿Confirmás el cambio en " + tab.toLowerCase() + "?"))
-              return;
             if (await mutate(action, { ...p, reason })) {
               F("");
               const password = form.elements.namedItem("password");
@@ -281,7 +276,7 @@ export function Admin({
             </>
           )}
           {tab === "Liquidación" && (
-            <>
+            <><p>Cargá la facturación mensual de cada barbero para calcular su comisión en pesos. Al terminar el mes podés revisar y aprobar el importe.</p>
               {barberSelect}
               <p>
                 {month} ·{" "}
@@ -353,7 +348,7 @@ export function Admin({
                 {Object.entries(d.rules)
                   .filter(
                     ([k]) =>
-                      !["custom", "serviceMinimum", "cleanMinimum"].includes(k),
+                      k!=="custom" && !managedElsewhere.includes(k),
                   )
                   .map(([k, v]) =>
                     field(
@@ -395,7 +390,7 @@ export function Admin({
             </>
           )}
           {tab === "Calendario" && (
-            <>
+            <><p>Marcá un día de cierre para todo el local o una ausencia individual para que la agenda omita los controles de esa fecha.</p>
               {field("Fecha", "date", "date")}
               <label>
                 Alcance
@@ -492,7 +487,7 @@ export function Admin({
               </label>
             </>
           )}
-          {(tab !== "Equipo" || userId) &&
+          {!["Liquidación","Reglas","Fotografías"].includes(tab) && (tab !== "Equipo" || userId) &&
             field("Motivo para la auditoría", "reason")}
           <button>
             {tab === "Fotografías" && !file && photo

@@ -23,6 +23,10 @@ export default function Page() {
     [message, msg] = useState(""),
     [busy, Q] = useState(false),
     [form, F] = useState<{ old?: Report; slot?: Slot } | null>(null);
+  const [decision,setDecision]=useState<{title:string;needsReason:boolean;resolve:(value:string|null)=>void}|null>(null);
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(decision)dialog.current?.showModal()},[decision]);
+  useEffect(()=>{if(!message)return;const timer=setTimeout(()=>msg(""),5500);return ()=>clearTimeout(timer)},[message]);
   const firstLoad = useRef(true),
     seq = useRef(0),
     seen = useRef(new Set<string>()),
@@ -93,6 +97,7 @@ export default function Page() {
             });
         }
       }
+      return true;
     } catch (e) {
       if (id !== seq.current) return;
       const error = String((e as Error).message);
@@ -135,11 +140,19 @@ export default function Page() {
   async function mutate(action: string, data: Record<string, unknown>) {
     if (ongoing.current) return false;
     ongoing.current = true;
+    const needsReason=action==="cancel"||action==="invalidate";
+    const titles:Record<string,string>={cancel:"Cancelar el control programado",invalidate:"Invalidar el reporte",close:"Aprobar el cierre mensual",reopen:"Reabrir el mes"};
+    const title=titles[action]||(action==="photo"&&!data.file?"Eliminar la fotografía":action==="report"&&data.id?"Guardar la corrección y recalcular el mes":action==="user"&&data.id?"Guardar los cambios del usuario":"");
+    if(title){
+      const response=await new Promise<string|null>(resolve=>setDecision({title,needsReason,resolve}));
+      if(response===null){ongoing.current=false;return false;}
+      if(needsReason)data={...data,reason:response};
+    }
+    msg("");
     Q(true);
     try {
       await api(action, data);
-      await reload();
-      msg("Cambio guardado.");
+      if(await reload())msg("Cambio guardado.");
       return true;
     } catch (e) {
       msg((e as Error).message);
@@ -155,8 +168,8 @@ export default function Page() {
     F(null);
     msg("");
   };
-  const toast = message && (
-    <div role="status" className="notice">
+  const toast = session && busy ? <div className="app-toast" role="status"><span className="spinner" aria-hidden="true"/>Guardando…</div> : message && (
+    <div role="status" className="app-toast">
       {message}
       <button
         aria-label="Cerrar aviso"
@@ -299,6 +312,11 @@ export default function Page() {
             </label>
           </header>
           {toast}
+          {decision&&<dialog ref={dialog} aria-labelledby="decision-title" onCancel={e=>{e.preventDefault();decision.resolve(null);setDecision(null);}}>
+           <form onSubmit={e=>{e.preventDefault();decision.resolve(String(new FormData(e.currentTarget).get("reason")||""));setDecision(null);}}>
+           <h2 id="decision-title">{decision.title}</h2>{decision.needsReason&&<label>Motivo<input name="reason" required maxLength={300}/></label>}
+           <div className="actions"><button>Confirmar</button><button type="button" className="quiet" onClick={()=>{decision.resolve(null);setDecision(null)}}>Volver</button></div></form>
+          </dialog>}
           <fieldset className="workspace" disabled={busy}>
             {form ? (
               <ReportForm
@@ -314,10 +332,7 @@ export default function Page() {
               <History
                 d={d}
                 edit={(r) => F({ old: r })}
-                invalidate={async (r) => {
-                  const reason = prompt("Motivo de la invalidación");
-                  if (reason) await mutate("invalidate", { id: r.id, reason });
-                }}
+                invalidate={(r)=>{void mutate("invalidate",{id:r.id})}}
               />
             ) : tab === "Administración" && admin ? (
               <Admin d={d} month={month} mutate={mutate} />
@@ -372,11 +387,7 @@ export default function Page() {
                         ) && (
                           <button
                             className="quiet"
-                            onClick={() => {
-                              const reason = prompt("Motivo de la cancelación");
-                              if (reason)
-                                void mutate("cancel", { id: s.id, reason });
-                            }}
+                            onClick={()=>void mutate("cancel",{id:s.id})}
                           >
                             Cancelar
                           </button>

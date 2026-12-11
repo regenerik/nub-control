@@ -432,3 +432,9 @@ pre {
 .access-form button {
   margin-top: 0.5rem;
 }
+
+.app-toast{position:fixed;bottom:max(1rem,env(safe-area-inset-bottom));right:1rem;z-index:10;display:flex;gap:.8rem;align-items:center;max-width:calc(100vw - 2rem);padding:.7rem 1rem;background:#303828;color:#f4f8e9;border:1px solid #869b67;border-radius:8px;box-shadow:0 6px 24px #0007}
+.spinner{width:1.1rem;height:1.1rem;border:2px solid #667358;border-top-color:var(--lime);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+.minimum-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,145px) auto;gap:8px;align-items:center;padding:.55rem .7rem;margin:6px 0}.minimum-row input{margin:0}.minimum-row button{padding:.65rem}
+dialog{margin:auto;color:inherit;background:var(--panel);border-radius:9px;max-width:94vw}dialog::backdrop{background:#0009}
