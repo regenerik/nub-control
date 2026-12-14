@@ -55,6 +55,19 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
         exact: true,
       }),
     ).toBeVisible();
+    if (role === "Barbero") {
+      await expect(page.getByText("Nivel 1 de 9")).toBeVisible();
+      await expect(page.getByText("Tu ganancia por servicios hasta ahora")).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 700 });
+      const positions = await page.locator('.barber-hero').evaluate(el => {
+        const photo = el.querySelector('.avatar').getBoundingClientRect();
+        const rate = el.querySelector('.rate').getBoundingClientRect();
+        return { photoRight: photo.right, rateLeft: rate.left, width: document.documentElement.scrollWidth, viewport: innerWidth };
+      });
+      expect(positions.photoRight).toBeLessThanOrEqual(positions.rateLeft);
+      expect(positions.width).toBeLessThanOrEqual(positions.viewport);
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
     await page.getByRole("button", { name: "Historial", exact: true }).click();
     await expect(
       page.getByText("No hay controles para estos filtros."),

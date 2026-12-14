@@ -558,17 +558,31 @@ function dispatch_(db, q) {
     ensure_(slot&&["Pendiente","Vencido"].includes(slotState_(slot,now)),"El control ya fue atendido");
     const reason=choice_(p.reason,["Ocasión especial","Vacaciones","Otro"]);
     const notes=txt_(p.notes,500);
-    db.put("slot",slot.id,Object.assign({},slot,{status:"Reprogramado",postponeReason:reason,postponeNotes:notes,postponedBy:u.id}));
     const next=new Date(now.slice(0,10)+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);
     const schedule=db.get("schedule",slot.schedule);
-    for(let i=0;i<366;i++){
+    ensure_(schedule && !schedule.deleted, "La programación original ya no está disponible");
+    const month=slot.date.slice(0,7), occupied=db.list("slot");
+    let chosen=null;
+    while(next.toISOString().slice(0,7)===month){
       const day=next.toISOString().slice(0,10);
-      if(!unavailable_(db,slot.barber,day)&&(!schedule||schedule.days.includes(next.getUTCDay())))break;
+      if(!unavailable_(db,slot.barber,day)&&schedule.days.includes(next.getUTCDay())){
+        const hours=next.getUTCDay()===6 && schedule.saturday ? schedule.saturday : schedule;
+        const duration=schedule.window || minutes_(slot.until)-minutes_(slot.time);
+        const fixed=hours.fixed || [];
+        const options=[];
+        for(let t=minutes_(hours.start);t+duration<=minutes_(hours.end);t++){
+          if(fixed.length&&!fixed.includes(hhmm_(t)))continue;
+          if(occupied.some(s=>s.barber===slot.barber&&s.date===day&&!['Cancelado','Reprogramado'].includes(s.status)&&t<minutes_(s.until)&&t+duration>minutes_(s.time)))continue;
+          options.push(t);
+        }
+        if(options.length){const t=options[Math.floor(Math.random()*options.length)];chosen={day,time:hhmm_(t),until:hhmm_(t+duration),randomTime:!fixed.length};break;}
+      }
       next.setUTCDate(next.getUTCDate()+1);
     }
-    ensure_(!unavailable_(db,slot.barber,next.toISOString().slice(0,10))&&(!schedule||schedule.days.includes(next.getUTCDay())),"No hay un día disponible para reprogramar");
+    ensure_(chosen,"No hay un horario disponible para reprogramar dentro del mismo mes. El control sigue pendiente.");
+    db.put("slot",slot.id,Object.assign({},slot,{status:"Reprogramado",postponeReason:reason,postponeNotes:notes,postponedBy:u.id}));
     const replacement=uid_();
-    db.put("slot",replacement,{schedule:slot.schedule,date:next.toISOString().slice(0,10),time:slot.time,until:slot.until,type:slot.type,barber:slot.barber,status:"",randomTime:slot.randomTime,replaces:slot.id});
+    db.put("slot",replacement,{schedule:slot.schedule,date:chosen.day,time:chosen.time,until:chosen.until,type:slot.type,barber:slot.barber,status:"",randomTime:chosen.randomTime,replaces:slot.id});
     return true;
   }
   if (q.action === "report") {

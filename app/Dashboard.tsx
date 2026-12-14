@@ -41,7 +41,7 @@ export function Overview({ d, month }: { d: Data; month:string }) {
           </select>
         )}
       </header>
-      <div className="hero">
+      <div className={"hero" + (d.user.role === "Barbero" ? " barber-hero" : "")}>
         <Avatar key={b.photo} b={b} />
         <div>
           <small>
@@ -51,7 +51,8 @@ export function Overview({ d, month }: { d: Data; month:string }) {
             {b.rate}
             <span>%</span>
           </div>
-          <b>{b.name}</b>{b.rate>=32&&b.rate<=40&&Number.isInteger(b.rate)&&<small>Nivel {b.rate-32} de 8</small>}
+          <b>{b.name}</b>{b.rate>=32&&b.rate<=40&&Number.isInteger(b.rate)&&<small>Nivel {b.rate-32+(d.user.role === "Barbero" ? 1 : 0)} de {d.user.role === "Barbero" ? 9 : 8}</small>}
+          {d.user.role === "Barbero" && <div className="barber-payout"><small>Tu ganancia por servicios {b.closed ? "definitiva" : "hasta ahora"}</small><strong>{currency(b.payout)}</strong></div>}
         </div>
         <div className="heroAside">
           Base <b>{b.base} %</b>
@@ -66,10 +67,10 @@ export function Overview({ d, month }: { d: Data; month:string }) {
         </div>
       </div>
       <div className="metrics">
-        <article>
+        {d.user.role !== "Barbero" && <article>
           <small>Comisión por servicios {b.closed ? "definitiva" : "provisional"}</small>
           <strong>{currency(b.payout)}</strong>
-        </article>
+        </article>}
         <article>
           <small>Facturación mensual</small>
           <strong>{currency(b.plan.revenue)}</strong>
