@@ -33,8 +33,13 @@ function caja_(db,id,m) {
   if(!source)return {revenue:null,error:"Falta configurar el archivo de caja para "+year};
   try {
     const book=SpreadsheetApp.openById(source.spreadsheet);
-    const sheet=book.getSheetByName(source.tabs[Number(m.slice(5))-1]);
-    if(!sheet)return {revenue:null,error:"No se encontró la pestaña de caja del mes"};
+    const index=Number(m.slice(5))-1;
+    const months=["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
+    const expected=months[index]+year.slice(-2);
+    const matches=book.getSheets().filter(s=>s.getName().replace(/\s+/g,"").toUpperCase()===expected);
+    const configured=source.tabs?.[index];
+    const sheet=(configured&&book.getSheetByName(configured))||(matches.length===1?matches[0]:null);
+    if(!sheet)return {revenue:null,error:"No se encontró una pestaña única para "+expected+" en la caja de "+year};
     const cell=sheet.getRange(config.cell),value=cell.getValue();
     if(cell.getDisplayValue()===""||typeof value!=="number"||!Number.isFinite(value)||value<0)return {revenue:null,error:"La celda de caja no contiene un importe válido"};
     return {revenue:value/0.32,error:null};
@@ -315,8 +320,8 @@ function dispatch_(db, q) {
     }
     case "cashSource":{
       const year=String(p.year),spreadsheet=String(p.spreadsheet||"").trim(),tabs=p.tabs;
-      ensure_(/^20[0-9]{2}$/.test(year)&&/^[A-Za-z0-9_-]{20,}$/.test(spreadsheet)&&Array.isArray(tabs)&&tabs.length===12&&tabs.every(t=>typeof t==="string"&&t.trim().length>0&&t.length<=100),"Revisá el ID de caja y los 12 nombres de pestaña");
-      db.put("cashSource",year,{spreadsheet,tabs:tabs.map(t=>t.trim())});break;
+      ensure_(/^20[0-9]{2}$/.test(year)&&/^[A-Za-z0-9_-]{20,}$/.test(spreadsheet)&&(!tabs||(Array.isArray(tabs)&&tabs.length===12&&tabs.every(t=>typeof t==="string"&&t.trim().length>0&&t.length<=100))),"Revisá el ID de caja y los 12 nombres de pestaña");
+      db.put("cashSource",year,{spreadsheet,...(tabs?{tabs:tabs.map(t=>t.trim())}:{})});break;
     }
     case "minimum": {
       const m = month_(p.month),

@@ -108,7 +108,7 @@ export type Data = {
       bonus: number;
     }[];
   };
-  cashSources?:{id:string;spreadsheet:string;tabs:string[]}[];
+  cashSources?:{id:string;spreadsheet:string;tabs?:string[]}[];
   schedules: Schedule[];
   images: { id: string; url: string }[];
   absences: { id: string; date: string; barber: string; active: boolean }[];
