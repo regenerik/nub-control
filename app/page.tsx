@@ -151,7 +151,7 @@ export default function Page() {
     if (ongoing.current) return false;
     ongoing.current = true;
     const needsReason=action==="cancel"||action==="invalidate";
-    const titles:Record<string,string>={deleteSchedule:"Eliminar la programación y cancelar sus controles futuros",cancel:"Cancelar el control programado",invalidate:"Invalidar el reporte",close:"Aprobar el cierre mensual",reopen:"Reabrir el mes"};
+    const titles:Record<string,string>={deleteSchedule:"Eliminar la programación y cancelar sus controles pendientes y futuros",cancel:"Cancelar el control programado",invalidate:"Invalidar el reporte",close:"Aprobar el cierre mensual",reopen:"Reabrir el mes"};
     const title=titles[action]||(action==="photo"&&!data.file?"Eliminar la fotografía":action==="report"&&data.id?"Guardar la corrección y recalcular el mes":action==="user"&&data.id?"Guardar los cambios del usuario":"");
     if(title){
       const response=await new Promise<string|null>(resolve=>setDecision({title,needsReason,resolve}));
@@ -395,12 +395,12 @@ export default function Page() {
                 <p>{pending} controles sin cumplir</p>
                 {d.slots.filter(s=>s.date===d.now.slice(0,10)&&s.status==="Programado").map(s=><article key={s.id}><b>{typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name}</b><p>{s.randomTime?"Hoy en algún horario del día":s.time}</p></article>)}
                 <h2>Agenda de controles</h2>
-                {!d.slots.length && (
+                {!d.slots.some(s=>s.status!=="Cancelado") && (
                   <p className="empty">
                     No hay controles programados para este período.
                   </p>
                 )}
-                {[...d.slots]
+                {[...d.slots].filter(s=>s.status!=="Cancelado")
                   .sort(
                     (a, b) =>
                       Number(b.status === "Pendiente") -

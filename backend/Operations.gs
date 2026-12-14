@@ -175,7 +175,15 @@ function dispatch_(db, q) {
     db.put("session", digest_(q.token), { expires: 0 });
     return true;
   }
-  if (q.action === "view") return view_(db, u, month_(p.month));
+  if (q.action === "view") {
+    for (const slot of db.list("slot")) {
+      const schedule = db.get("schedule", slot.schedule);
+      if (schedule?.deleted && ["Programado","Pendiente","Vencido"].includes(slotState_(slot, nowLocal_()))) {
+        db.put("slot", slot.id, Object.assign({}, slot, {status:"Cancelado",cancelReason:"Programación eliminada"}));
+      }
+    }
+    return view_(db, u, month_(p.month));
+  }
   if(q.action==="postpone"){
     ensure_(staff,"Acceso denegado");
     const slot=db.get("slot",p.id),now=nowLocal_();
@@ -436,7 +444,7 @@ function dispatch_(db, q) {
       const schedule=db.get("schedule",p.id),now=nowLocal_();
       ensure_(schedule&&!schedule.deleted,"Programación inexistente");
       db.put("schedule",schedule.id,Object.assign({},schedule,{active:false,deleted:true}));
-      for(const slot of db.list("slot").filter(s=>s.schedule===schedule.id&&!s.status&&s.date+"T"+s.time>now))
+      for(const slot of db.list("slot").filter(s=>s.schedule===schedule.id&&["Programado","Pendiente","Vencido"].includes(slotState_(s,now))))
         db.put("slot",slot.id,Object.assign({},slot,{status:"Cancelado",cancelReason:"Programación eliminada"}));
       break;
     }
