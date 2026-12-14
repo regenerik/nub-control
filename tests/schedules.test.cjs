@@ -90,7 +90,7 @@ test("Reglas y mínimos desde el mes en curso, con conservación del mes anterio
   delete rules.serviceMinimum;
   call("a", "rule", { month: m, rules });
   assert.equal(c.rules_(db, m).cleanMinimum, 3);
-  assert.equal(c.summary_(db, "b", m).rate, 34);
+  assert.equal(c.summary_(db, "b", m).rate, 32);
   assert.equal(c.summary_(db, "b", "2026-11").rate, 32);
   assert.throws(
     () => call("a", "rule", { month: "2026-11", rules }),

@@ -171,7 +171,7 @@ export function Admin({
                   rules: Object.fromEntries(
                     Array.from(new Set([...Object.keys(d.rules),"maxCommission"]))
                       .filter(
-                        (k) => !managedElsewhere.includes(k) && !["arrivalFull","serviceBonus","cleanBonus","reviewCap","reviewBonus"].includes(k),
+                        (k) => !managedElsewhere.includes(k) && !["base","maxCommission","arrivalFull","serviceBonus","cleanBonus","reviewCap","reviewBonus"].includes(k),
                       )
                       .map((k) => [
                         k,
@@ -343,16 +343,13 @@ export function Admin({
                 />
               </label>
               <p>
-                Si elegís el mes actual, se recalculan las comisiones
-                provisionales de ese mes. Un bono de 2 puntos lleva una comisión
-                del 32 % al 34 %. Los mínimos mensuales se configuran en
-                Programación.
+                La comisión va del 32 % al 40 % en nueve niveles. El progreso se calcula con los controles programados.
               </p>
               <div className="grid2">
                 {Object.entries({...d.rules,maxCommission:d.rules.maxCommission??d.results[0]?.maximum??40})
                   .filter(
                     ([k]) =>
-                      k!=="custom" && !managedElsewhere.includes(k) && !["arrivalFull","serviceBonus","cleanBonus","reviewCap","reviewBonus"].includes(k),
+                      k!=="custom" && !managedElsewhere.includes(k) && !["base","maxCommission","arrivalFull","serviceBonus","cleanBonus","reviewCap","reviewBonus"].includes(k),
                   )
                   .map(([k, v]) =>
                     field(

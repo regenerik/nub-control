@@ -199,7 +199,7 @@ test("Cierre, rectificación, cambio de mes, foto y reglas futuras", () => {
   assert.throws(() => call("a", "invalidate", { id: "old0" }), /cerrado/);
   const newRules = { ...c.rules, base: 30 };
   call("a", "rule", { month: "2027-01", rules: newRules });
-  assert.equal(call("b", "view", { month: "2027-01" }).results[0].rate, 30);
+  assert.equal(call("b", "view", { month: "2027-01" }).results[0].rate, 32);
   db.put("image", "b/40", { url: "foto" });
   const b = call("b", "view", { month: "2026-11" }).results[0];
   assert.equal(b.closed, true);

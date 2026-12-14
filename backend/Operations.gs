@@ -508,7 +508,7 @@ function view_(db, u, m) {
     }));
     return Object.assign({}, s, {
       trend,
-      levels:m>=nowLocal_().slice(0,7)?attainableLevels_(r,targets_(db,b.id,m)):levels_(r),
+      levels:attainableLevels_(),
       id: b.id,
       name: b.name,
       active: b.active,
@@ -526,7 +526,7 @@ function view_(db, u, m) {
     user: publicUser_(u),
     now,
     rules: r,
-    levels: levels_(r),
+    levels: attainableLevels_(),
     clean: CLEAN,
     services: SERVICES,
     types: db.list("type"),

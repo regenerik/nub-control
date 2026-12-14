@@ -7,19 +7,29 @@ test('La suma proporcional sigue las cantidades mensuales programadas por barber
  for(const [type,count] of Object.entries(counts))for(let i=0;i<count;i++)db.put('report',type+i,{barber:'b',date:'2026-12-10',type,status:'Completado',answers:answers[type]});
  assert.equal(c.summary_(db,'b','2026-12').rate,40);
  db.put('report','Servicios0',{barber:'b',date:'2026-12-10',type:'Servicios',status:'Completado',answers:{estado:'Atrasado'}});
- assert.equal(c.summary_(db,'b','2026-12').rate,39.38);
+ assert.equal(c.summary_(db,'b','2026-12').rate,39);
  assert.equal(c.summary_(db,'c','2026-12').rate,32);
 });
 test('Categorías con controles pendientes o sin programación no otorgan el bono',()=>{
  const {c}=fixture(),r=c.result_([{type:'Reseñas',status:'Completado',answers:{valida:'Sí'}}],c.rules,{}, {Ingresos:1,Servicios:1,Limpieza:1,Reseñas:2});
- assert.equal(r.rate,33.6);assert.equal(r.stats[3].target,2);assert.equal(r.covered,false);
+ assert.equal(r.rate,33);assert.equal(r.stats[3].target,2);assert.equal(r.covered,false);
 });
 
 test('Cada control aporta una fracción igual y la base y máximo son configurables',()=>{
  const {c}=fixture(),rules={...c.rules,base:30,maxCommission:40};
  const targets={Ingresos:1,Servicios:2,Limpieza:3,Reseñas:4};
  const rows=[{type:'Ingresos',status:'Completado',answers:{resultado:'Cumple'}},{type:'Servicios',status:'Completado',answers:{estado:'En horario'}}];
- const result=c.result_(rows,rules,{},targets);assert.equal(result.rate,32);assert.equal(result.maximum,40);
- assert.deepEqual(Array.from(c.attainableLevels_(rules,targets)),[30,31,32,33,34,35,36,37,38,39,40]);
- assert.equal(c.result_(rows,rules,{}, {...targets,Reseñas:0}).rate,30);
+ const result=c.result_(rows,rules,{},targets);assert.equal(result.rate,33);assert.equal(result.maximum,40);
+ assert.deepEqual(Array.from(c.attainableLevels_(rules,targets)),[32,33,34,35,36,37,38,39,40]);
+ assert.equal(c.result_(rows,rules,{}, {...targets,Reseñas:0}).rate,32);
+});
+
+test('Nueve niveles enteros y fotografía fija con cantidades variables',()=>{
+ const {c}=fixture(),targets={Ingresos:1,Servicios:1,Limpieza:1,Reseñas:1};
+ const clean=Object.fromEntries(c.clean.map(k=>[k,'Cumple']));
+ const rows=[{type:'Ingresos',status:'Completado',answers:{resultado:'Cumple'}},{type:'Servicios',status:'Completado',answers:{estado:'En horario'}},{type:'Limpieza',status:'Completado',answers:{...clean,critica:'No'}},{type:'Reseñas',status:'Completado',answers:{valida:'Sí'}}];
+ assert.equal(c.result_(rows.slice(0,2),c.rules,{},targets).rate,36);
+ assert.equal(c.result_(rows,c.rules,{},targets).rate,40);
+ assert.equal(c.result_(rows.slice(0,1),c.rules,{},targets).rate,34);
+ assert.deepEqual(Array.from(c.attainableLevels_()),[32,33,34,35,36,37,38,39,40]);
 });

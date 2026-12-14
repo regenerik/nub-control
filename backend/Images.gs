@@ -37,7 +37,7 @@ function image_(db, p) {
     id = b.id + "/" + level,
     old = db.get("image", id);
   ensure_(
-    (month_(p.month)>=nowLocal_().slice(0,7)?attainableLevels_(rules_(db,p.month),targets_(db,b.id,p.month)):levels_(rules_(db,p.month))).includes(level),
+    attainableLevels_().includes(level),
     "Nivel inválido",
   );
   if (!p.file) {

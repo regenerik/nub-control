@@ -51,7 +51,7 @@ export function Overview({ d, month }: { d: Data; month:string }) {
             {b.rate}
             <span>%</span>
           </div>
-          <b>{b.name}</b>
+          <b>{b.name}</b>{b.rate>=32&&b.rate<=40&&Number.isInteger(b.rate)&&<small>Nivel {b.rate-32} de 8</small>}
         </div>
         <div className="heroAside">
           Base <b>{b.base} %</b>
@@ -89,11 +89,11 @@ export function Overview({ d, month }: { d: Data; month:string }) {
             <header className="section">
               <h3>{typeName(d, s.type)}</h3>
               <b className="lime">
-                +{Number(s.bonus.toFixed(2))} {s.bonus === 1 ? "punto" : "puntos"}
+                {s.positive} favorables
               </b>
             </header>
             <p>
-              {s.target!==undefined ? (s.target ? s.target+" controles programados · cada control favorable suma lo mismo" : "Sin controles programados para esta categoría") : targets[i] ||
+              {s.target!==undefined ? (s.target ? s.target+" controles programados · cada resultado favorable aporta al progreso" : "Sin controles programados para esta categoría") : targets[i] ||
                 "Mínimo " +
                   r.custom.find((c) => c.type === s.type)?.minimum +
                   " controles · " +

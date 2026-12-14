@@ -82,7 +82,7 @@ export function Schedules({
           {v.date} · {v.missing} controles sin espacio en la franja.
         </p>
       ))}
-      <p>Cada control favorable de las cuatro categorías suma la misma parte de la diferencia entre la comisión base y la máxima.</p>
+      <p>Cada control favorable aporta al progreso. Los nueve niveles van del 32 % al 40 %.</p>
     </>
   );
 }
