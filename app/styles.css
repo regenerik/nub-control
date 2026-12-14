@@ -441,3 +441,10 @@ dialog{margin:auto;color:inherit;background:var(--panel);border-radius:9px;max-w
 .notification-help{padding:24px;max-width:580px;max-height:85vh;overflow:auto}
 .notification-help ol{list-style:decimal;padding-left:1.5rem}
 .notification-help li{margin:.6rem 0;line-height:1.5}
+
+.clean-checks { margin: 1rem 0; }
+.clean-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:1rem; align-items:center; border-bottom:1px solid var(--line); }
+.clean-row label { display:flex !important; align-items:center; gap:.35rem; margin:.6rem 0 !important; }
+.clean-row input[type=radio] { width:auto; margin:0; accent-color:var(--lime); }
+.status-overdue { border:1px solid #b96f65 !important; background:#462a29 !important; }
+.status-completed { border:1px solid #759e65 !important; background:#273d2d !important; }

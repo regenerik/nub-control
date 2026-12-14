@@ -26,7 +26,7 @@ export function ReportForm({
     fields.push(["estado","¿Cómo va el servicio en este momento?",["En horario","Atrasado","Justificado"]]);
   else if (type === "Limpieza")
     fields.push(
-      ["momento", "Momento del control", "text"],
+      ["momento", "Momento del control", ["Apertura","Después del servicio","Durante la jornada","Cierre",...(old?.answers.momento && !["Apertura","Después del servicio","Durante la jornada","Cierre"].includes(old.answers.momento)?[old.answers.momento]:[])]],
       ...d.clean.map((k): [string, string, string[]] => [k, k, pass]),
       ["critica", "Falta crítica comprobada", yn],
     );
@@ -111,7 +111,7 @@ export function ReportForm({
           />
         </label>
         <label>
-          Hora del control
+          Hora en que se realizó el control
           <input
             type="time"
             name="time"
@@ -119,7 +119,7 @@ export function ReportForm({
             required
           />
         </label>
-        {fields.map(([k, label, options]) => (
+        {fields.filter(([k])=>type!=="Limpieza"||!d.clean.includes(k)).map(([k, label, options]) => (
           <label key={type + k}>
             {label}
             {Array.isArray(options) ? (
@@ -146,6 +146,7 @@ export function ReportForm({
           </label>
         ))}
       </div>
+      {type==="Limpieza"&&<fieldset className="clean-checks"><legend>¿Está limpio y ordenado?</legend>{d.clean.map(k=><div className="clean-row" key={k}><span>{k}</span>{[["Cumple","Sí"],["No cumple","No"]].map(([value,label])=><label key={value}><input type="radio" name={"a."+k} value={value} defaultChecked={old?.answers[k]===value} required/>{label}</label>)}</div>)}</fieldset>}
       <label>
         Observaciones
         <textarea name="notes" maxLength={1500} defaultValue={old?.notes} />

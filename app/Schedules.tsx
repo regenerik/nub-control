@@ -43,7 +43,7 @@ export function Schedules({
             {s.fixed.length
               ? s.fixed.join(", ")
               : "Horario al azar de " + s.start + " a " + s.end}{" "}
-            · Plazo {s.window} min
+            {s.saturday && " · Sábados "+(s.saturday.fixed.length?s.saturday.fixed.join(", "):s.saturday.start+"–"+s.saturday.end)} · Plazo {s.window} min
           </small>
           <small>
             {s.barbers.length
@@ -111,7 +111,8 @@ function ScheduleForm({
   const [period, P] = useState<NonNullable<Schedule["period"]>>(
       s?.period || "day",
     ),
-    [timeMode, H] = useState(s?.fixed.length ? "fixed" : "random");
+    [timeMode, H] = useState(s?.fixed.length ? "fixed" : "random"),
+    [saturdayEnabled,setSaturdayEnabled]=useState(!!s?.saturday);
   return (
     <form
       onSubmit={async (e) => {
@@ -138,6 +139,7 @@ function ScheduleForm({
           each: f.get("scope") === "each",
           active: f.has("active"),
           fixed,
+          saturday: f.has("saturdayEnabled") ? {start:f.get("saturdayStart"),end:f.get("saturdayEnd"),fixed:timeMode==="fixed"?String(f.get("saturdayFixed")||"").split(",").map(x=>x.trim()).filter(Boolean):[]} : null,
           reason: s ? String(f.get("reason") || "") : undefined,
         });
         if (saved) done();
@@ -246,6 +248,8 @@ function ScheduleForm({
           />
         </label>
       )}
+      <label><input type="checkbox" name="saturdayEnabled" checked={saturdayEnabled} onChange={e=>setSaturdayEnabled(e.target.checked)}/> Usar horario diferente los sábados</label>
+      {saturdayEnabled&&<fieldset><legend>Horario de los sábados</legend><div className="grid2"><label>Desde<input type="time" name="saturdayStart" defaultValue={s?.saturday?.start||s?.start||"10:00"} required/></label><label>Hasta<input type="time" name="saturdayEnd" defaultValue={s?.saturday?.end||s?.end||"18:00"} required/></label></div>{timeMode==="fixed"&&<label>Horas fijas del sábado, separadas por coma<input name="saturdayFixed" defaultValue={s?.saturday?.fixed.join(", ")||""} placeholder="10:30, 14:00" required/></label>}</fieldset>}
       <label>
         Minutos para completar cada control
         <input

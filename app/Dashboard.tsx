@@ -300,12 +300,13 @@ export function History({
         <p className="empty">No hay controles para estos filtros.</p>
       )}
       {rows.slice(0, limit).map((r) => (
-        <details key={r.id}>
+        <details key={r.id} className={r.status==="Completado"?"status-completed":""}>
           <summary>
             {fmtDate(r.date)} · {r.time} · {typeName(d, r.type)} ·{" "}
             {d.results.find((b) => b.id === r.barber)?.name}{" "}
             <b>{r.status === "Invalidado" ? r.status : status(r)}</b>
           </summary>
+          {(r.submittedAt||r.created)&&<p>Enviado el {new Date(r.submittedAt||r.created||"").toLocaleString("es-AR",{timeZone:d.zone})}</p>}
           {Object.entries(r.answers).map(([k, v]) => (
             <p key={k}>
               {k} · {v}

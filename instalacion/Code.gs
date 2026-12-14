@@ -548,6 +548,7 @@ function dispatch_(db, q) {
       notes: String(p.notes || "").slice(0, 1500),
       actor: old?.actor || u.id,
       created: old?.created || stamp,
+      submittedAt: old?.submittedAt || stamp,
       updated: stamp,
       slot: old?.slot || slot?.id || "",
       status: "Completado",
@@ -1231,6 +1232,15 @@ function saveSchedule_(db, p) {
         )),
     "Horarios fijos inválidos",
   );
+  let saturday=null;
+  if(p.saturday){
+    const saturdayStart=minutes_(p.saturday.start), saturdayEnd=minutes_(p.saturday.end);
+    ensure_(saturdayEnd-saturdayStart>=p.window,"Horario del sábado inválido");
+    const saturdayFixed=Array.from(new Set(p.saturday.fixed||[]));
+    ensure_(Boolean(fixed.length)===Boolean(saturdayFixed.length),"Indicá los horarios fijos del sábado");
+    ensure_(!saturdayFixed.length||((period!=="day"||saturdayFixed.length===p.count)&&saturdayFixed.every(t=>minutes_(t)>=saturdayStart&&minutes_(t)+p.window<=saturdayEnd)),"Horarios fijos del sábado inválidos");
+    saturday={start:p.saturday.start,end:p.saturday.end,fixed:saturdayFixed};
+  }
   const barbers = Array.from(new Set(p.barbers));
   barbers.forEach((id) => barber_(db, id));
   if (p.id) {
@@ -1245,6 +1255,7 @@ function saveSchedule_(db, p) {
   db.put("schedule", p.id || uid_(), {
     type,
     period,
+    saturday,
     days: p.days,
     start: p.start,
     end: p.end,
@@ -1328,6 +1339,7 @@ function generate_(db, date, random, currentTime) {
           b.role === "Barbero" &&
           (!rule.barbers.length || rule.barbers.includes(b.id)),
       );
+    const hours = day===6 && rule.saturday ? rule.saturday : rule;
     const groups = rule.each ? barbers.map((b) => [b]) : [barbers];
     let missing = 0;
     for (const group of groups) {
@@ -1336,12 +1348,12 @@ function generate_(db, date, random, currentTime) {
       const count = quantityToday_(rule, date, group, db, random);
       for (let i = 0; i < count; i++) {
         const candidates = [];
-        const low = Math.max(minutes_(rule.start), earliest),
-          high = minutes_(rule.end) - rule.window;
+        const low = Math.max(minutes_(hours.start), earliest),
+          high = minutes_(hours.end) - rule.window;
         const fixed =
           rule.period && rule.period !== "day"
-            ? rule.fixed
-            : rule.fixed.slice(i, i + 1);
+            ? hours.fixed
+            : hours.fixed.slice(i, i + 1);
         for (const b of present) {
           for (let t = low; t <= high; t++) {
             if (fixed.length && !fixed.includes(hhmm_(t))) continue;
@@ -1371,7 +1383,7 @@ function generate_(db, date, random, currentTime) {
             type: rule.type,
             barber,
             status: "",
-            randomTime: !rule.fixed.length,
+            randomTime: !hours.fixed.length,
           }),
         );
       }

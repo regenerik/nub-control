@@ -180,6 +180,7 @@ function dispatch_(db, q) {
       notes: String(p.notes || "").slice(0, 1500),
       actor: old?.actor || u.id,
       created: old?.created || stamp,
+      submittedAt: old?.submittedAt || stamp,
       updated: stamp,
       slot: old?.slot || slot?.id || "",
       status: "Completado",

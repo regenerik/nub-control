@@ -18,6 +18,8 @@ export type Report = {
   answers: Answers;
   score: [number, number];
   notes: string;
+  submittedAt?: string;
+  created?: string;
   actor: string;
 };
 export type Slot = {
@@ -34,6 +36,7 @@ export type Slot = {
 };
 export type Schedule = {
   period?: "day" | "week" | "month";
+  saturday?: {start:string;end:string;fixed:string[]};
   id: string;
   type: string;
   days: number[];

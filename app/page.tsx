@@ -345,7 +345,7 @@ export default function Page() {
                 edit={(r) => F({ old: r })}
                 invalidate={(r)=>{void mutate("invalidate",{id:r.id})}}
               />
-              {staff&&<section><h2>Controles programados</h2>{d.slots.filter(s=>s.status!=="Completado").map(s=><article key={s.id}>{fmtDate(s.date)} · {typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name} · {s.status}{s.postponeReason&&<p>{s.postponeReason} · {s.postponeNotes}</p>}</article>)}</section>}</>
+              {staff&&<section><h2>Controles programados</h2>{d.slots.filter(s=>s.status!=="Completado").map(s=><article className={s.status==="Vencido"?"status-overdue":s.status==="Completado"?"status-completed":""} key={s.id}>{s.status==="Vencido"?"⚠ ":""}{fmtDate(s.date)} · {typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name} · {s.status}{s.postponeReason&&<p>{s.postponeReason} · {s.postponeNotes}</p>}</article>)}</section>}</>
             ) : tab === "Administración" && admin ? (
               <Admin d={d} month={month} mutate={mutate} />
             ) : staff ? (
@@ -408,7 +408,7 @@ export default function Page() {
                       (a.date + a.time).localeCompare(b.date + b.time),
                   )
                   .map((s) => (
-                    <article className="row" key={s.id}>
+                    <article className={"row "+(s.status==="Vencido"?"status-overdue":s.status==="Completado"?"status-completed":"")} key={s.id}>
                       <div>
                         <small>
                           {fmtDate(s.date)} · {s.status==="Programado"&&s.randomTime?"Horario aleatorio":s.time+"–"+s.until}
@@ -418,7 +418,7 @@ export default function Page() {
                           {d.results.find((b) => b.id === s.barber)?.name}
                         </b>
                       </div>
-                      <span>{s.status}</span>
+                      <span>{s.status==="Vencido"?"⚠ ":s.status==="Completado"?"✓ ":""}{s.status}</span>
                       {["Pendiente","Vencido"].includes(s.status) && (
                         <button onClick={() => F({ slot: s })}>Evaluar</button>
                       )}
