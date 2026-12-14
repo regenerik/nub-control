@@ -63,6 +63,7 @@ export type Stat = {
   bonus: number;
 };
 export type Result = {
+  levels?:number[];
   trend: { day: string; rate: number }[];
   id: string;
   name: string;
@@ -71,6 +72,7 @@ export type Result = {
   rate: number;
   base: number;
   maximum: number;
+  totalTargets?:number;
   ceiling: number;
   prior: number | null;
   covered: boolean;

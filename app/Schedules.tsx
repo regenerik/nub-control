@@ -82,7 +82,7 @@ export function Schedules({
           {v.date} · {v.missing} controles sin espacio en la franja.
         </p>
       ))}
-      <p>Los bonos de puntualidad, servicios, limpieza y reseñas se calculan con la cantidad programada para cada barbero. Todos los controles de la categoría deben ser favorables para obtener su bono completo.</p>
+      <p>Cada control favorable de las cuatro categorías suma la misma parte de la diferencia entre la comisión base y la máxima.</p>
     </>
   );
 }

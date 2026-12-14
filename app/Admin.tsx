@@ -5,6 +5,7 @@ import { CashSettings } from "./CashSettings";
 const managedElsewhere=["limits","arrivalMinimum","serviceMinimum","cleanMinimum","reviewStep","arrivalPartial","arrivalThreshold","serviceThreshold","cleanThreshold"];
 const ruleLabels: Record<string, string> = {
   base: "Comisión inicial (%)",
+  maxCommission:"Comisión máxima (%)",
   arrivalFull: "Puntos que suma la puntualidad perfecta",
   arrivalPartial: "Puntos que suma la puntualidad parcial",
   arrivalThreshold: "Llegadas a tiempo para el bono parcial (%)",
@@ -168,9 +169,9 @@ export function Admin({
                 p = {
                   month: v.effective,
                   rules: Object.fromEntries(
-                    Object.keys(d.rules)
+                    Array.from(new Set([...Object.keys(d.rules),"maxCommission"]))
                       .filter(
-                        (k) => !managedElsewhere.includes(k),
+                        (k) => !managedElsewhere.includes(k) && !["arrivalFull","serviceBonus","cleanBonus","reviewCap","reviewBonus"].includes(k),
                       )
                       .map((k) => [
                         k,
@@ -348,10 +349,10 @@ export function Admin({
                 Programación.
               </p>
               <div className="grid2">
-                {Object.entries(d.rules)
+                {Object.entries({...d.rules,maxCommission:d.rules.maxCommission??d.results[0]?.maximum??40})
                   .filter(
                     ([k]) =>
-                      k!=="custom" && !managedElsewhere.includes(k),
+                      k!=="custom" && !managedElsewhere.includes(k) && !["arrivalFull","serviceBonus","cleanBonus","reviewCap","reviewBonus"].includes(k),
                   )
                   .map(([k, v]) =>
                     field(
@@ -449,7 +450,7 @@ export function Admin({
                     F("");
                   }}
                 >
-                  {d.levels.map((n) => (
+                  {(barber?.levels||d.levels).map((n) => (
                     <option key={n} value={n}>
                       {n} % ·{" "}
                       {d.images.some((x) => x.id === bid + "/" + n && x.url)

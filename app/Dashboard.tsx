@@ -89,11 +89,11 @@ export function Overview({ d, month }: { d: Data; month:string }) {
             <header className="section">
               <h3>{typeName(d, s.type)}</h3>
               <b className="lime">
-                +{s.bonus} {s.bonus === 1 ? "punto" : "puntos"}
+                +{Number(s.bonus.toFixed(2))} {s.bonus === 1 ? "punto" : "puntos"}
               </b>
             </header>
             <p>
-              {s.target!==undefined ? (s.target ? s.target+" controles programados · bono completo si todos son favorables" : "Sin controles programados para esta categoría") : targets[i] ||
+              {s.target!==undefined ? (s.target ? s.target+" controles programados · cada control favorable suma lo mismo" : "Sin controles programados para esta categoría") : targets[i] ||
                 "Mínimo " +
                   r.custom.find((c) => c.type === s.type)?.minimum +
                   " controles · " +

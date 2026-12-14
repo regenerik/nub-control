@@ -287,7 +287,7 @@ function image_(db, p) {
     id = b.id + "/" + level,
     old = db.get("image", id);
   ensure_(
-    levels_(rules_(db, month_(p.month))).includes(level),
+    (month_(p.month)>=nowLocal_().slice(0,7)?attainableLevels_(rules_(db,p.month),targets_(db,b.id,p.month)):levels_(rules_(db,p.month))).includes(level),
     "Nivel inválido",
   );
   if (!p.file) {
@@ -876,6 +876,7 @@ function view_(db, u, m) {
     }));
     return Object.assign({}, s, {
       trend,
+      levels:m>=nowLocal_().slice(0,7)?attainableLevels_(r,targets_(db,b.id,m)):levels_(r),
       id: b.id,
       name: b.name,
       active: b.active,
@@ -1175,17 +1176,16 @@ function result_(reports, r, plan, targets) {
     if (stat.n >= extra.minimum && stat.ok * 100 >= stat.n * extra.threshold)
       stat.bonus = extra.bonus;
   }
+  const totalTargets=targets?TYPES.reduce((sum,type)=>sum+(targets[type]||0),0):0;
+  const completeSetup=targets&&TYPES.every(type=>targets[type]>0);
+  const maximum=targets?(r.maxCommission??levels_(r).slice(-1)[0]):levels_(r).slice(-1)[0];
   if(targets){
-    const bonuses=[r.arrivalFull,r.serviceBonus,r.cleanBonus,r.reviewCap*r.reviewBonus];
-    for(let i=0;i<TYPES.length;i++){
-      const stat=stats[i],target=targets[TYPES[i]]||0;
-      stat.target=target;
-      stat.bonus=target>0&&stat.positive>=target&&stat.negative===0?bonuses[i]:0;
+    for(const stat of stats){
+      stat.target=targets[stat.type]||0;
+      stat.bonus=completeSetup&&totalTargets?Math.min(stat.positive,stat.target)*(maximum-r.base)/totalTargets:0;
     }
   }
-  const rate =
-    Math.round((r.base + stats.reduce((t, x) => t + x.bonus, 0)) * 100) / 100;
-  const maximum = levels_(r).slice(-1)[0];
+  const rate=Math.round((r.base+stats.reduce((sum,stat)=>sum+stat.bonus,0))*100)/100;
   let ceiling = maximum - (critical ? r.cleanBonus : 0);
   if (!hasMinimum && plan.days > 0) {
     const missed = a.n - a.ok;
@@ -1200,9 +1200,10 @@ function result_(reports, r, plan, targets) {
     ceiling -= r.arrivalFull - potential;
   }
   if(hasMinimum && a.n>a.ok)ceiling-=r.arrivalFull-r.arrivalPartial;
-  if(targets)ceiling=maximum-stats.slice(0,4).reduce((lost,stat,i)=>lost+(stat.negative?[r.arrivalFull,r.serviceBonus,r.cleanBonus,r.reviewCap*r.reviewBonus][i]:0),0);
+  if(targets)ceiling=completeSetup&&totalTargets?Math.round((maximum-stats.slice(0,4).reduce((lost,stat)=>lost+stat.negative*(maximum-r.base)/totalTargets,0))*100)/100:maximum;
   return {
     stats,
+    totalTargets,
     rate,
     base: r.base,
     maximum,
@@ -1212,7 +1213,14 @@ function result_(reports, r, plan, targets) {
     payout: plan.revenue == null ? null : (plan.revenue * rate) / 100,
   };
 }
+function attainableLevels_(r,targets){
+  const total=TYPES.reduce((sum,type)=>sum+(targets[type]||0),0);
+  if(!total||!TYPES.every(type=>targets[type]>0))return [r.base];
+  const maximum=r.maxCommission??levels_(r).slice(-1)[0];
+  return Array.from(new Set(Array.from({length:total+1},(_,i)=>Math.round((r.base+(maximum-r.base)*i/total)*100)/100)));
+}
 function validRules_(r) {
+  if(r.maxCommission!=null)ensure_(Number.isFinite(r.maxCommission)&&r.maxCommission>=r.base&&r.maxCommission<=100,"La comisión máxima debe estar entre la base y 100 %");
   for (const k of Object.keys(DEFAULTS).filter(
     (k) => !["limits", "custom"].includes(k),
   )) {
