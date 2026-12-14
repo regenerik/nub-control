@@ -80,7 +80,7 @@ function score_(type, a, r) {
       return [Number(a.resultado === "Cumple"), 1];
   }
 }
-function result_(reports, r, plan) {
+function result_(reports, r, plan, targets) {
   const stats = [...TYPES, ...(r.custom || []).map((c) => c.type)].map(
     (type) => {
       const rows = reports.filter(
@@ -135,6 +135,14 @@ function result_(reports, r, plan) {
     if (stat.n >= extra.minimum && stat.ok * 100 >= stat.n * extra.threshold)
       stat.bonus = extra.bonus;
   }
+  if(targets){
+    const bonuses=[r.arrivalFull,r.serviceBonus,r.cleanBonus,r.reviewCap*r.reviewBonus];
+    for(let i=0;i<TYPES.length;i++){
+      const stat=stats[i],target=targets[TYPES[i]]||0;
+      stat.target=target;
+      stat.bonus=target>0&&stat.positive>=target&&stat.negative===0?bonuses[i]:0;
+    }
+  }
   const rate =
     Math.round((r.base + stats.reduce((t, x) => t + x.bonus, 0)) * 100) / 100;
   const maximum = levels_(r).slice(-1)[0];
@@ -152,6 +160,7 @@ function result_(reports, r, plan) {
     ceiling -= r.arrivalFull - potential;
   }
   if(hasMinimum && a.n>a.ok)ceiling-=r.arrivalFull-r.arrivalPartial;
+  if(targets)ceiling=maximum-stats.slice(0,4).reduce((lost,stat,i)=>lost+(stat.negative?[r.arrivalFull,r.serviceBonus,r.cleanBonus,r.reviewCap*r.reviewBonus][i]:0),0);
   return {
     stats,
     rate,
@@ -159,7 +168,7 @@ function result_(reports, r, plan) {
     maximum,
     ceiling,
     critical,
-    covered: coverage && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
+    covered: targets ? TYPES.every((type,i)=>targets[type]>0&&stats[i].positive+stats[i].negative>=targets[type]) : coverage && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
     payout: plan.revenue == null ? null : (plan.revenue * rate) / 100,
   };
 }

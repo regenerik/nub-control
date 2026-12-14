@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Data, Mutate } from "./lib";
 import { Schedules } from "./Schedules";
 import { CashSettings } from "./CashSettings";
-const managedElsewhere=["limits","arrivalMinimum","serviceMinimum","cleanMinimum","reviewStep"];
+const managedElsewhere=["limits","arrivalMinimum","serviceMinimum","cleanMinimum","reviewStep","arrivalPartial","arrivalThreshold","serviceThreshold","cleanThreshold"];
 const ruleLabels: Record<string, string> = {
   base: "Comisión inicial (%)",
   arrivalFull: "Puntos que suma la puntualidad perfecta",

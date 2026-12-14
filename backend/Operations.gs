@@ -45,15 +45,40 @@ function caja_(db,id,m) {
     return {revenue:value/0.32,error:null};
   }catch(e){return {revenue:null,error:"No se pudo leer la caja. Revisá los permisos del propietario de Apps Script."};}
 }
+function targets_(db,id,month){
+  const slots=db.list("slot").filter(s=>s.barber===id&&s.date.startsWith(month)&&!["Cancelado","Reprogramado"].includes(s.status));
+  const targets=Object.fromEntries(TYPES.map(type=>[type,0]));
+  const schedules=db.list("schedule").filter(s=>s.active&&!s.deleted&&TYPES.includes(s.type)&&(!s.barbers.length||s.barbers.includes(id)));
+  const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
+  for(const schedule of schedules){
+    if(!schedule.each)continue;
+    let eligible=0;const weeks=new Set();
+    for(let day=1;day<=last;day++){
+      const date=month+"-"+String(day).padStart(2,"0"),current=new Date(date+"T12:00:00Z");
+      if(schedule.days.includes(current.getUTCDay())){eligible++;weeks.add(calendarPeriod_(date,"week")[0]);}
+    }
+    const count=schedule.period==="month"?schedule.count:schedule.period==="week"?schedule.count*weeks.size:schedule.count*eligible;
+    targets[schedule.type]+=count;
+  }
+  const reports=reports_(db,id,month).filter(r=>r.status==="Completado");
+  for(const type of TYPES){
+    const performed=reports.filter(r=>r.type===type).length;
+    const pending=slots.filter(s=>s.type===type&&!s.status).length;
+    targets[type]=Math.max(targets[type],performed+pending);
+  }
+  return targets;
+}
 function summary_(db, id, m) {
   const closed = db.get("close", id + "/" + m),
     plan = plan_(db, id, m);
   if (closed?.closed) return closed.summary;
   const cash=caja_(db,id,m);
   const livePlan=Object.assign({},plan,{revenue:db.get("cash",id)?.cell ? cash.revenue : plan.revenue});
-  return Object.assign(result_(reports_(db, id, m), rules_(db, m), livePlan), {
+  const targets=m>=nowLocal_().slice(0,7)?targets_(db,id,m):null;
+  const calculated=result_(reports_(db,id,m),rules_(db,m),livePlan,targets);
+  return Object.assign(calculated, {
     plan:livePlan,cashError:cash.error,guarantee:db.get("cash",id)?.guarantee??null,
-    total:livePlan.revenue===null?null:Math.max(livePlan.revenue*result_(reports_(db,id,m),rules_(db,m),livePlan).rate/100,db.get("cash",id)?.guarantee||0),
+    total:livePlan.revenue===null?null:Math.max(livePlan.revenue*calculated.rate/100,db.get("cash",id)?.guarantee||0),
     closed: false,
   });
 }
@@ -358,6 +383,7 @@ function dispatch_(db, q) {
         "Elegí el mes actual o uno posterior",
       );
       const previous = rules_(db, m);
+      p.rules = Object.assign({}, previous, p.rules);
       p.rules.arrivalMinimum=previous.arrivalMinimum??null;
       p.rules.limits=previous.limits;
       if(p.rules.reviewStep==null)p.rules.reviewStep=previous.reviewStep;
@@ -477,6 +503,7 @@ function view_(db, u, m) {
         history.filter((x) => x.date <= day),
         r,
         s.plan,
+        m>=nowLocal_().slice(0,7)?targets_(db,b.id,m):null,
       ).rate,
     }));
     return Object.assign({}, s, {

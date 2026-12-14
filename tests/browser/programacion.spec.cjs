@@ -38,9 +38,6 @@ test("Administración crea y edita una programación semanal y ajusta el mínimo
   await expect(
     page.getByText("4 controles por semana", { exact: false }),
   ).toBeVisible();
-  await page.getByLabel("Limpieza", {exact:true}).fill("6");
-  await page.getByRole("button", { name: "Guardar mínimo de Limpieza" }).click();
-  await expect.poll(() => c.rules_(db, "2026-12").cleanMinimum).toBe(6);
   await page.getByRole("button", { name: "Reglas", exact: true }).click();
   await expect(page.getByLabel("Aplicar a partir de")).toHaveValue("2026-12");
   page.on("dialog", (dialog) => dialog.accept());
@@ -48,5 +45,5 @@ test("Administración crea y edita una programación semanal y ajusta el mínimo
   await expect(page.getByLabel("Motivo para la auditoría")).toHaveCount(0);
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect.poll(() => c.rules_(db, "2026-12").base).toBe(33);
-  expect(c.rules_(db, "2026-12").cleanMinimum).toBe(6);
+
 });

@@ -93,7 +93,7 @@ export function Overview({ d, month }: { d: Data; month:string }) {
               </b>
             </header>
             <p>
-              {targets[i] ||
+              {s.target!==undefined ? (s.target ? s.target+" controles programados · bono completo si todos son favorables" : "Sin controles programados para esta categoría") : targets[i] ||
                 "Mínimo " +
                   r.custom.find((c) => c.type === s.type)?.minimum +
                   " controles · " +
@@ -123,7 +123,7 @@ export function Overview({ d, month }: { d: Data; month:string }) {
             <small>
               {s.positive} positivos · {s.negative} negativos
             </small>
-            {i === 0 && !r.arrivalMinimum && (
+            {i === 0 && s.target===undefined && !r.arrivalMinimum && (
               <small>Jornadas previstas · {b.plan.days ?? "sin cargar"}</small>
             )}
             {i === 2 && <small>Faltas críticas · {b.critical}</small>}

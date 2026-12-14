@@ -413,15 +413,40 @@ function caja_(db,id,m) {
     return {revenue:value/0.32,error:null};
   }catch(e){return {revenue:null,error:"No se pudo leer la caja. Revisá los permisos del propietario de Apps Script."};}
 }
+function targets_(db,id,month){
+  const slots=db.list("slot").filter(s=>s.barber===id&&s.date.startsWith(month)&&!["Cancelado","Reprogramado"].includes(s.status));
+  const targets=Object.fromEntries(TYPES.map(type=>[type,0]));
+  const schedules=db.list("schedule").filter(s=>s.active&&!s.deleted&&TYPES.includes(s.type)&&(!s.barbers.length||s.barbers.includes(id)));
+  const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
+  for(const schedule of schedules){
+    if(!schedule.each)continue;
+    let eligible=0;const weeks=new Set();
+    for(let day=1;day<=last;day++){
+      const date=month+"-"+String(day).padStart(2,"0"),current=new Date(date+"T12:00:00Z");
+      if(schedule.days.includes(current.getUTCDay())){eligible++;weeks.add(calendarPeriod_(date,"week")[0]);}
+    }
+    const count=schedule.period==="month"?schedule.count:schedule.period==="week"?schedule.count*weeks.size:schedule.count*eligible;
+    targets[schedule.type]+=count;
+  }
+  const reports=reports_(db,id,month).filter(r=>r.status==="Completado");
+  for(const type of TYPES){
+    const performed=reports.filter(r=>r.type===type).length;
+    const pending=slots.filter(s=>s.type===type&&!s.status).length;
+    targets[type]=Math.max(targets[type],performed+pending);
+  }
+  return targets;
+}
 function summary_(db, id, m) {
   const closed = db.get("close", id + "/" + m),
     plan = plan_(db, id, m);
   if (closed?.closed) return closed.summary;
   const cash=caja_(db,id,m);
   const livePlan=Object.assign({},plan,{revenue:db.get("cash",id)?.cell ? cash.revenue : plan.revenue});
-  return Object.assign(result_(reports_(db, id, m), rules_(db, m), livePlan), {
+  const targets=m>=nowLocal_().slice(0,7)?targets_(db,id,m):null;
+  const calculated=result_(reports_(db,id,m),rules_(db,m),livePlan,targets);
+  return Object.assign(calculated, {
     plan:livePlan,cashError:cash.error,guarantee:db.get("cash",id)?.guarantee??null,
-    total:livePlan.revenue===null?null:Math.max(livePlan.revenue*result_(reports_(db,id,m),rules_(db,m),livePlan).rate/100,db.get("cash",id)?.guarantee||0),
+    total:livePlan.revenue===null?null:Math.max(livePlan.revenue*calculated.rate/100,db.get("cash",id)?.guarantee||0),
     closed: false,
   });
 }
@@ -726,6 +751,7 @@ function dispatch_(db, q) {
         "Elegí el mes actual o uno posterior",
       );
       const previous = rules_(db, m);
+      p.rules = Object.assign({}, previous, p.rules);
       p.rules.arrivalMinimum=previous.arrivalMinimum??null;
       p.rules.limits=previous.limits;
       if(p.rules.reviewStep==null)p.rules.reviewStep=previous.reviewStep;
@@ -845,6 +871,7 @@ function view_(db, u, m) {
         history.filter((x) => x.date <= day),
         r,
         s.plan,
+        m>=nowLocal_().slice(0,7)?targets_(db,b.id,m):null,
       ).rate,
     }));
     return Object.assign({}, s, {
@@ -1093,7 +1120,7 @@ function score_(type, a, r) {
       return [Number(a.resultado === "Cumple"), 1];
   }
 }
-function result_(reports, r, plan) {
+function result_(reports, r, plan, targets) {
   const stats = [...TYPES, ...(r.custom || []).map((c) => c.type)].map(
     (type) => {
       const rows = reports.filter(
@@ -1148,6 +1175,14 @@ function result_(reports, r, plan) {
     if (stat.n >= extra.minimum && stat.ok * 100 >= stat.n * extra.threshold)
       stat.bonus = extra.bonus;
   }
+  if(targets){
+    const bonuses=[r.arrivalFull,r.serviceBonus,r.cleanBonus,r.reviewCap*r.reviewBonus];
+    for(let i=0;i<TYPES.length;i++){
+      const stat=stats[i],target=targets[TYPES[i]]||0;
+      stat.target=target;
+      stat.bonus=target>0&&stat.positive>=target&&stat.negative===0?bonuses[i]:0;
+    }
+  }
   const rate =
     Math.round((r.base + stats.reduce((t, x) => t + x.bonus, 0)) * 100) / 100;
   const maximum = levels_(r).slice(-1)[0];
@@ -1165,6 +1200,7 @@ function result_(reports, r, plan) {
     ceiling -= r.arrivalFull - potential;
   }
   if(hasMinimum && a.n>a.ok)ceiling-=r.arrivalFull-r.arrivalPartial;
+  if(targets)ceiling=maximum-stats.slice(0,4).reduce((lost,stat,i)=>lost+(stat.negative?[r.arrivalFull,r.serviceBonus,r.cleanBonus,r.reviewCap*r.reviewBonus][i]:0),0);
   return {
     stats,
     rate,
@@ -1172,7 +1208,7 @@ function result_(reports, r, plan) {
     maximum,
     ceiling,
     critical,
-    covered: coverage && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
+    covered: targets ? TYPES.every((type,i)=>targets[type]>0&&stats[i].positive+stats[i].negative>=targets[type]) : coverage && s.n >= r.serviceMinimum && c.count >= r.cleanMinimum,
     payout: plan.revenue == null ? null : (plan.revenue * rate) / 100,
   };
 }

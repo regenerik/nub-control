@@ -54,6 +54,7 @@ export type Schedule = {
 };
 export type Stat = {
   type: string;
+  target?:number;
   ok: number;
   n: number;
   count: number;
