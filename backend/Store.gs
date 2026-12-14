@@ -22,7 +22,9 @@ function digest_(v) {
 }
 function locked_(f) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  if (!lock.tryLock(30000)) {
+    throw Error("El sistema está procesando otra operación. Esperá unos segundos y volvé a intentar.");
+  }
   try {
     return f();
   } finally {

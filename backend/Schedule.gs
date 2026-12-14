@@ -208,46 +208,56 @@ function generate_(db, date, random, currentTime) {
     db.put("generated", key, { date, missing });
   }
 }
+
 function tick_() {
-  locked_(() => {
-    const db = db_(),
-      now = nowLocal_(),
-      day = now.slice(0, 10);
+  const jobs = locked_(() => {
+    const db = db_();
+    const now = nowLocal_();
     db.action = "Programación automática";
-    rollover_(db,now);
-    generate_(db, day, Math.random, now.slice(11));
-    db.commit();
-    let budget = 20;
-    for (const s of db
-      .list("slot")
-      .filter((s) => ["Pendiente","Vencido"].includes(slotState_(s, now)))) {
+    rollover_(db, now);
+    generate_(db, now.slice(0, 10), Math.random, now.slice(11));
+    const jobs = [];
+    for (const slot of db.list("slot")) {
+      if (!["Pendiente", "Vencido"].includes(slotState_(slot, now))) continue;
       for (const device of db.list("device")) {
-        const u = db.get("user", device.user),
-          key = s.id + "/" + device.id;
-        if (
-          !device.active ||
-          !device.subscription ||
-          !u?.active ||
-          u.role === "Barbero" ||
-          u.version !== device.version ||
-          db.get("notice", key) ||
-          budget <= 0
-        )
-          continue;
-        budget--;
-        let status;
-        try {
-          status = sendPush_(device.subscription, s);
-        } catch {
-          console.warn("Fallo en envío push");
-          continue;
-        }
-        if (status >= 200 && status < 300) db.put("notice", key, { sent: now });
-        else if ([404, 410].includes(status))
-          db.put("device", device.id, { active: false });
-        else console.warn("Web Push " + status);
+        const user = db.get("user", device.user);
+        const key = slot.id + "/" + device.id;
+        const notice = db.get("notice", key);
+        if (!device.active || !device.subscription || !user?.active ||
+            user.role === "Barbero" || user.version !== device.version ||
+            notice?.sent || notice?.leaseUntil > Date.now() || jobs.length >= 20) continue;
+        const claim = uid_();
+        db.put("notice", key, { claim, leaseUntil: Date.now() + 120000 });
+        jobs.push({key, claim, slot, device});
       }
     }
     db.commit();
+    return jobs;
   });
+
+  for (const job of jobs) {
+    let status = 0;
+    try {
+      status = sendPush_(job.device.subscription, job.slot);
+    } catch (error) {
+      console.warn("Fallo en envío push: " + String(error));
+    }
+    locked_(() => {
+      const db = db_();
+      const notice = db.get("notice", job.key);
+      if (notice?.claim !== job.claim || notice.sent) return;
+      db.action = "Envío de notificación";
+      if (status >= 200 && status < 300) {
+        db.put("notice", job.key, { sent: nowLocal_() });
+      } else {
+        db.put("notice", job.key, { leaseUntil: 0 });
+        if ([404, 410].includes(status)) {
+          const current = db.get("device", job.device.id);
+          if (current?.active && JSON.stringify(current.subscription) === JSON.stringify(job.device.subscription))
+            db.put("device", job.device.id, Object.assign({}, current, {active:false}));
+        }
+      }
+      db.commit();
+    });
+  }
 }
