@@ -153,12 +153,28 @@ function doPost(e) {
   try {
     ensure_(e.postData.length <= 3200000, "Solicitud demasiado grande");
     const q = JSON.parse(e.postData.contents);
+    let snapshot;
     const data = locked_(() => {
       const db = db_();
+      if(q.action==="view")db.deferCash=true;
       const value = dispatch_(db, q);
       db.commit();
+      snapshot=db;
       return value;
     });
+    if(q.action==="view"){
+      const month=month_(q.data.month);
+      for(const person of data.results){
+        if(person.closed)continue;
+        const cash=caja_(snapshot,person.id,month);
+        const configured=snapshot.get("cash",person.id);
+        if(configured?.cell)person.plan.revenue=cash.revenue;
+        person.cashError=cash.error;
+        const revenue=person.plan.revenue;
+        person.payout=revenue==null?null:revenue*person.rate/100;
+        person.total=revenue==null?null:Math.max(person.payout,person.guarantee||0);
+      }
+    }
     return json_({ ok: true, data });
   } catch (e) {
     return json_({

@@ -440,7 +440,7 @@ function summary_(db, id, m, useMonthlyTargets) {
   const closed = db.get("close", id + "/" + m),
     plan = plan_(db, id, m);
   if (closed?.closed) return closed.summary;
-  const cash=caja_(db,id,m);
+  const cash=db.deferCash?{revenue:null,error:null}:caja_(db,id,m);
   const livePlan=Object.assign({},plan,{revenue:db.get("cash",id)?.cell ? cash.revenue : plan.revenue});
   const targets=useMonthlyTargets||m>=nowLocal_().slice(0,7)?targets_(db,id,m):null;
   const calculated=result_(reports_(db,id,m),rules_(db,m),livePlan,targets);
@@ -460,7 +460,10 @@ function rollover_(db,now){
     for(const barber of db.list("user").filter(u=>u.role==="Barbero"||db.list("report").some(r=>r.barber===u.id&&r.date.startsWith(previous)))){
       const key=barber.id+"/"+previous;
       if(db.get("close",key)?.closed)continue;
-      const result=summary_(db,barber.id,previous,true);
+      const wasDeferred=db.deferCash;
+      db.deferCash=false;
+      let result;
+      try {result=summary_(db,barber.id,previous,true);} finally {db.deferCash=wasDeferred;}
       db.put("close",key,{closed:true,automatic:true,summary:Object.assign({},result,{closed:true}),rules:rules_(db,previous),approvedBy:"sistema"});
     }
     const next=new Date(previous+"-01T12:00:00Z");next.setUTCMonth(next.getUTCMonth()+1);previous=next.toISOString().slice(0,7);
@@ -1707,12 +1710,28 @@ function doPost(e) {
   try {
     ensure_(e.postData.length <= 3200000, "Solicitud demasiado grande");
     const q = JSON.parse(e.postData.contents);
+    let snapshot;
     const data = locked_(() => {
       const db = db_();
+      if(q.action==="view")db.deferCash=true;
       const value = dispatch_(db, q);
       db.commit();
+      snapshot=db;
       return value;
     });
+    if(q.action==="view"){
+      const month=month_(q.data.month);
+      for(const person of data.results){
+        if(person.closed)continue;
+        const cash=caja_(snapshot,person.id,month);
+        const configured=snapshot.get("cash",person.id);
+        if(configured?.cell)person.plan.revenue=cash.revenue;
+        person.cashError=cash.error;
+        const revenue=person.plan.revenue;
+        person.payout=revenue==null?null:revenue*person.rate/100;
+        person.total=revenue==null?null:Math.max(person.payout,person.guarantee||0);
+      }
+    }
     return json_({ ok: true, data });
   } catch (e) {
     return json_({

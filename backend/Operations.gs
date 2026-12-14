@@ -72,7 +72,7 @@ function summary_(db, id, m, useMonthlyTargets) {
   const closed = db.get("close", id + "/" + m),
     plan = plan_(db, id, m);
   if (closed?.closed) return closed.summary;
-  const cash=caja_(db,id,m);
+  const cash=db.deferCash?{revenue:null,error:null}:caja_(db,id,m);
   const livePlan=Object.assign({},plan,{revenue:db.get("cash",id)?.cell ? cash.revenue : plan.revenue});
   const targets=useMonthlyTargets||m>=nowLocal_().slice(0,7)?targets_(db,id,m):null;
   const calculated=result_(reports_(db,id,m),rules_(db,m),livePlan,targets);
@@ -92,7 +92,10 @@ function rollover_(db,now){
     for(const barber of db.list("user").filter(u=>u.role==="Barbero"||db.list("report").some(r=>r.barber===u.id&&r.date.startsWith(previous)))){
       const key=barber.id+"/"+previous;
       if(db.get("close",key)?.closed)continue;
-      const result=summary_(db,barber.id,previous,true);
+      const wasDeferred=db.deferCash;
+      db.deferCash=false;
+      let result;
+      try {result=summary_(db,barber.id,previous,true);} finally {db.deferCash=wasDeferred;}
       db.put("close",key,{closed:true,automatic:true,summary:Object.assign({},result,{closed:true}),rules:rules_(db,previous),approvedBy:"sistema"});
     }
     const next=new Date(previous+"-01T12:00:00Z");next.setUTCMonth(next.getUTCMonth()+1);previous=next.toISOString().slice(0,7);
