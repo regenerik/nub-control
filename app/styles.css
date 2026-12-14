@@ -448,3 +448,5 @@ dialog{margin:auto;color:inherit;background:var(--panel);border-radius:9px;max-w
 .clean-row input[type=radio] { width:auto; margin:0; accent-color:var(--lime); }
 .status-overdue { border:1px solid #b96f65 !important; background:#462a29 !important; }
 .status-completed { border:1px solid #759e65 !important; background:#273d2d !important; }
+
+.control-squares{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.control-square{width:27px;height:27px;padding:0;background:transparent;border:2px solid #899584}.control-square.positive{background:#759e65}.control-square.negative{background:#b96f65}

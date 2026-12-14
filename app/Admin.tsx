@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Data, Mutate } from "./lib";
 import { Schedules } from "./Schedules";
+import { CashSettings } from "./CashSettings";
 const managedElsewhere=["limits","arrivalMinimum","serviceMinimum","cleanMinimum","reviewStep"];
 const ruleLabels: Record<string, string> = {
   base: "Comisión inicial (%)",
@@ -90,6 +91,7 @@ export function Admin({
         {[
           "Equipo",
           "Liquidación",
+          "Caja anual",
           "Reglas",
           "Programación",
           "Calendario",
@@ -110,7 +112,7 @@ export function Admin({
           </button>
         ))}
       </div>
-      {tab === "Programación" ? (
+      {tab === "Caja anual" ? <CashSettings d={d} month={month} mutate={mutate}/> : tab === "Programación" ? (
         <Schedules d={d} month={month} mutate={mutate} />
       ) : tab === "Auditoría" ? (
         <>
@@ -231,6 +233,7 @@ export function Admin({
               </label>
               {field("Nombre", "name", "text", user?.name)}
               {field("Usuario de acceso", "username", "text", user?.username)}
+              {user?.role==="Barbero"&&<><label>Celda de caja del barbero<input name="cashCell" defaultValue={user.cashCell||""} placeholder="Ej. K36"/></label><label>Asegurado mensual en pesos<input name="guarantee" type="number" min="0" step="0.01" defaultValue={user.guarantee??""}/></label><small>Emi K36 · Tobias J36 · Amir I36. Guardá la celda que corresponde a esta persona.</small></>}
               <label>
                 {user?.hasPassword
                   ? "Nueva contraseña (opcional)"
@@ -276,7 +279,7 @@ export function Admin({
             </>
           )}
           {tab === "Liquidación" && (
-            <><p>Cargá la facturación mensual de cada barbero para calcular su comisión en pesos. Al terminar el mes podés revisar y aprobar el importe.</p>
+            <><p>Consultá la comisión calculada con los datos de caja. Al terminar el mes podés revisar y aprobar el importe. La facturación manual se usa cuando el barbero no tiene una celda vinculada.</p>
               {barberSelect}
               <p>
                 {month} ·{" "}

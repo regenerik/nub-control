@@ -6,6 +6,8 @@ export type User = {
   active: boolean;
   username?: string;
   hasPassword?: boolean;
+  cashCell?:string;
+  guarantee?:number|null;
 };
 export type Answers = Record<string, string>;
 export type Report = {
@@ -21,6 +23,7 @@ export type Report = {
   submittedAt?: string;
   created?: string;
   actor: string;
+  slot?:string;
 };
 export type Slot = {
   id: string;
@@ -73,6 +76,9 @@ export type Result = {
   critical: number;
   payout: number | null;
   photo: string;
+  cashError?:string|null;
+  guarantee?:number|null;
+  total?:number|null;
   plan: { days: number | null; revenue: number | null };
   stats: Stat[];
 };
@@ -102,6 +108,7 @@ export type Data = {
       bonus: number;
     }[];
   };
+  cashSources?:{id:string;spreadsheet:string;tabs:string[]}[];
   schedules: Schedule[];
   images: { id: string; url: string }[];
   absences: { id: string; date: string; barber: string; active: boolean }[];
@@ -109,6 +116,7 @@ export type Data = {
     at: string;
     action: string;
     actor: string;
+  slot?:string;
     entity: string;
     id: string;
     reason: string;

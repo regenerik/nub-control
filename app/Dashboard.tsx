@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Data, Result, Report, currency, fmtDate, typeName, csv } from "./lib";
-export function Overview({ d }: { d: Data }) {
+export function Overview({ d, month }: { d: Data; month:string }) {
   const [id, setId] = useState("");
   const b = d.results.find((x) => x.id === id) || d.results[0];
   if (!b) return <p className="empty">Todavía no hay barberos registrados.</p>;
@@ -67,7 +67,7 @@ export function Overview({ d }: { d: Data }) {
       </div>
       <div className="metrics">
         <article>
-          <small>Liquidación {b.closed ? "definitiva" : "proyectada"}</small>
+          <small>Comisión por servicios {b.closed ? "definitiva" : "provisional"}</small>
           <strong>{currency(b.payout)}</strong>
         </article>
         <article>
@@ -79,6 +79,9 @@ export function Overview({ d }: { d: Data }) {
           <strong>{b.prior === null ? "Sin cierre" : b.prior + " %"}</strong>
         </article>
       </div>
+      {b.cashError&&<p className="notice">{b.cashError}</p>}
+      {b.guarantee!=null&&<p>Asegurado {currency(b.guarantee)} · Total estimado {currency(b.total??null)}</p>}
+      {d.user.role==="Administrador"&&<ControlSquares d={d} barber={b.id} month={month}/>}
       <h2>Objetivos del mes</h2>
       <div className="grid2">
         {b.stats.map((s, i) => (
@@ -328,4 +331,15 @@ export function History({
       )}
     </>
   );
+}
+
+function ControlSquares({d,barber,month}:{d:Data;barber:string;month:string}){
+ const [selected,select]=useState<{title:string;date:string;time:string;status:string;answers?:Record<string,string>;notes?:string;actor?:string}|null>(null);
+ const dialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{if(selected)dialog.current?.showModal()},[selected]);
+ const reports=d.reports.filter(r=>r.barber===barber&&r.status==="Completado");
+ const slots=d.slots.filter(s=>s.barber===barber&&s.date.startsWith(month)&&["Programado","Pendiente","Vencido"].includes(s.status));
+ const items=[...reports.map(r=>({key:r.id,title:typeName(d,r.type),date:r.date,time:r.time,status:!r.score[1]?"Exceptuado":r.score[0]===r.score[1]&&r.answers.critica!=="Sí"?"Positivo":"Negativo",answers:r.answers,notes:r.notes,actor:r.actor})),...slots.map(s=>({key:s.id,title:typeName(d,s.type),date:s.date,time:s.time,status:s.status}))].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ return <section><h2>Controles del mes</h2><small>Verde · favorable / Rojo · incumplimiento / Vacío · pendiente o programado. Los controles aleatorios aparecen cuando se generan sus fechas.</small><div className="control-squares">{items.map(i=><button key={i.key} type="button" className={"control-square "+(i.status==="Positivo"?"positive":i.status==="Negativo"?"negative":"")} aria-label={i.title+" · "+i.date+" · "+i.status} title={i.title+" · "+i.status} onClick={()=>select(i)}/>)}</div>{!items.length&&<p>Sin controles registrados o programados en este período.</p>}
+ {selected&&<dialog ref={dialog} onCancel={e=>{e.preventDefault();select(null)}}><div className="notification-help"><h2>{selected.title}</h2><p>{fmtDate(selected.date)} {selected.time} · {selected.status}</p>{selected.actor&&<p>Registrado por {d.users.find(u=>u.id===selected.actor)?.name||selected.actor}</p>}{selected.answers&&Object.entries(selected.answers).map(([k,v])=><p key={k}>{k} · {v}</p>)}{selected.notes&&<p>{selected.notes}</p>}<button onClick={()=>select(null)}>Cerrar</button></div></dialog>}</section>;
 }

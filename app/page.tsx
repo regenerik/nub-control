@@ -338,7 +338,7 @@ export default function Page() {
                 done={() => F(null)}
               />
             ) : tab === "Resumen" ? (
-              <Overview d={d} />
+              <Overview d={d} month={month} />
             ) : tab === "Historial" ? (
               <><History
                 d={d}

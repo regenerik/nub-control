@@ -24,12 +24,31 @@ function reports_(db, id, m) {
     .list("report")
     .filter((r) => r.barber === id && r.date.startsWith(m));
 }
+function caja_(db,id,m) {
+  const config=db.get("cash",id);
+  if(!config?.cell)return {revenue:null,error:"Vinculá la celda de caja en Administración → Equipo"};
+  const year=m.slice(0,4);
+  const tabs=["ENERO 26","FEBRERO 26","MARZO26","ABRIL26","MAYO26","JUNIO26","JULIO26","AGOSTO26","SEPTIEMBRE26","OCTUBRE26","NOVIEMBRE26","DICIEMBRE26"];
+  const source=db.get("cashSource",year)||(year==="2026"?{spreadsheet:"13BcPV_70GLdzuUmkaYJv0mjC73Bc4-GwtXUXfZVoVTo",tabs}:null);
+  if(!source)return {revenue:null,error:"Falta configurar el archivo de caja para "+year};
+  try {
+    const book=SpreadsheetApp.openById(source.spreadsheet);
+    const sheet=book.getSheetByName(source.tabs[Number(m.slice(5))-1]);
+    if(!sheet)return {revenue:null,error:"No se encontró la pestaña de caja del mes"};
+    const cell=sheet.getRange(config.cell),value=cell.getValue();
+    if(cell.getDisplayValue()===""||typeof value!=="number"||!Number.isFinite(value)||value<0)return {revenue:null,error:"La celda de caja no contiene un importe válido"};
+    return {revenue:value/0.32,error:null};
+  }catch(e){return {revenue:null,error:"No se pudo leer la caja. Revisá los permisos del propietario de Apps Script."};}
+}
 function summary_(db, id, m) {
   const closed = db.get("close", id + "/" + m),
     plan = plan_(db, id, m);
   if (closed?.closed) return closed.summary;
-  return Object.assign(result_(reports_(db, id, m), rules_(db, m), plan), {
-    plan,
+  const cash=caja_(db,id,m);
+  const livePlan=Object.assign({},plan,{revenue:db.get("cash",id)?.cell ? cash.revenue : plan.revenue});
+  return Object.assign(result_(reports_(db, id, m), rules_(db, m), livePlan), {
+    plan:livePlan,cashError:cash.error,guarantee:db.get("cash",id)?.guarantee??null,
+    total:livePlan.revenue===null?null:Math.max(livePlan.revenue*result_(reports_(db,id,m),rules_(db,m),livePlan).rate/100,db.get("cash",id)?.guarantee||0),
     closed: false,
   });
 }
@@ -195,7 +214,7 @@ function dispatch_(db, q) {
   }
   ensure_(admin, "Acceso denegado");
   const creation = !p.id && ["user", "schedule"].includes(q.action);
-  const automaticReasons={deleteSchedule:"Eliminación de programación",plan:"Actualización de facturación y jornadas",close:"Aprobación del cierre",reopen:"Reapertura del mes",rule:"Actualización de reglas",photo:p.file?"Carga de fotografía":"Eliminación de fotografía"};
+  const automaticReasons={cashSource:"Configuración de caja anual",deleteSchedule:"Eliminación de programación",plan:"Actualización de facturación y jornadas",close:"Aprobación del cierre",reopen:"Reapertura del mes",rule:"Actualización de reglas",photo:p.file?"Carga de fotografía":"Eliminación de fotografía"};
   db.reason = Object.prototype.hasOwnProperty.call(automaticReasons,q.action)?automaticReasons[q.action]:creation
     ? q.action === "user"
       ? "Alta de usuario"
@@ -226,6 +245,12 @@ function dispatch_(db, q) {
       const id = old?.id || uid_();
       if (p.password || !old || !db.get("credential", id))
         savePassword_(db, id, p.password);
+      if(role==="Barbero" && p.cashCell!==undefined){
+        const cell=String(p.cashCell||"").trim().toUpperCase(),guarantee=p.guarantee===""||p.guarantee==null?null:Number(p.guarantee);
+        ensure_(!cell||/^[A-Z]{1,3}[1-9][0-9]{0,5}$/.test(cell),"Celda de caja inválida");
+        ensure_(guarantee===null||(Number.isFinite(guarantee)&&guarantee>=0),"Asegurado inválido");
+        db.put("cash",id,{cell,guarantee});
+      }
       db.put("user", id, {
         name: txt_(p.name, 100),
         username,
@@ -275,6 +300,7 @@ function dispatch_(db, q) {
         break;
       }
       const s = summary_(db, id, m);
+      ensure_(s.plan.revenue!==null,"No se pudo leer la facturación de caja para cerrar");
       ensure_(
         m < nowLocal_().slice(0, 7) && s.covered && p.reviewed === true,
         "Revisá fin de mes, cobertura y control semanal",
@@ -286,6 +312,11 @@ function dispatch_(db, q) {
         approvedBy: u.id,
       });
       break;
+    }
+    case "cashSource":{
+      const year=String(p.year),spreadsheet=String(p.spreadsheet||"").trim(),tabs=p.tabs;
+      ensure_(/^20[0-9]{2}$/.test(year)&&/^[A-Za-z0-9_-]{20,}$/.test(spreadsheet)&&Array.isArray(tabs)&&tabs.length===12&&tabs.every(t=>typeof t==="string"&&t.trim().length>0&&t.length<=100),"Revisá el ID de caja y los 12 nombres de pestaña");
+      db.put("cashSource",year,{spreadsheet,tabs:tabs.map(t=>t.trim())});break;
     }
     case "minimum": {
       const m = month_(p.month),
@@ -483,9 +514,11 @@ function view_(db, u, m) {
           Object.assign(publicUser_(x), {
             username: loginName_(x),
             hasPassword: !!db.get("credential", x.id),
+            cashCell:db.get("cash",x.id)?.cell||"",guarantee:db.get("cash",x.id)?.guarantee??null,
           }),
         )
       : [],
+    cashSources: admin ? db.list("cashSource") : [],
     schedules: admin ? db.list("schedule").filter(s=>!s.deleted) : [],
     absences: admin ? db.list("absence") : [],
     images: admin ? db.list("image") : [],
