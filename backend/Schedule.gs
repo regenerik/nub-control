@@ -104,7 +104,13 @@ function quantityToday_(rule, date, group, db, random) {
     const existing=db.list("slot").filter(s=>s.schedule===rule.id&&s.date===date&&s.status!=="Cancelado"&&s.status!=="Reprogramado"&&(!rule.each||s.barber===group[0].id));
     return Math.max(0,rule.count-existing.length);
   }
-  const [first, last] = calendarPeriod_(date, rule.period);
+  let [first, last] = calendarPeriod_(date, rule.period);
+  if(rule.period==="week"){
+    const monthStart=date.slice(0,7)+"-01";
+    const monthEnd=new Date(Date.UTC(Number(date.slice(0,4)),Number(date.slice(5,7)),0)).toISOString().slice(0,10);
+    first=first<monthStart?monthStart:first;
+    last=last>monthEnd?monthEnd:last;
+  }
   const used = db
     .list("slot")
     .filter(
@@ -208,6 +214,7 @@ function tick_() {
       now = nowLocal_(),
       day = now.slice(0, 10);
     db.action = "Programación automática";
+    rollover_(db,now);
     generate_(db, day, Math.random, now.slice(11));
     db.commit();
     let budget = 20;

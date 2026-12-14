@@ -436,19 +436,36 @@ function targets_(db,id,month){
   }
   return targets;
 }
-function summary_(db, id, m) {
+function summary_(db, id, m, useMonthlyTargets) {
   const closed = db.get("close", id + "/" + m),
     plan = plan_(db, id, m);
   if (closed?.closed) return closed.summary;
   const cash=caja_(db,id,m);
   const livePlan=Object.assign({},plan,{revenue:db.get("cash",id)?.cell ? cash.revenue : plan.revenue});
-  const targets=m>=nowLocal_().slice(0,7)?targets_(db,id,m):null;
+  const targets=useMonthlyTargets||m>=nowLocal_().slice(0,7)?targets_(db,id,m):null;
   const calculated=result_(reports_(db,id,m),rules_(db,m),livePlan,targets);
   return Object.assign(calculated, {
     plan:livePlan,cashError:cash.error,guarantee:db.get("cash",id)?.guarantee??null,
     total:livePlan.revenue===null?null:Math.max(livePlan.revenue*calculated.rate/100,db.get("cash",id)?.guarantee||0),
     closed: false,
   });
+}
+function rollover_(db,now){
+  const month=now.slice(0,7);
+  const marker=db.get("system","month");
+  if(!marker){db.put("system","month",{month});return;}
+  if(marker.month>=month)return;
+  let previous=marker.month;
+  while(previous<month){
+    for(const barber of db.list("user").filter(u=>u.role==="Barbero"||db.list("report").some(r=>r.barber===u.id&&r.date.startsWith(previous)))){
+      const key=barber.id+"/"+previous;
+      if(db.get("close",key)?.closed)continue;
+      const result=summary_(db,barber.id,previous,true);
+      db.put("close",key,{closed:true,automatic:true,summary:Object.assign({},result,{closed:true}),rules:rules_(db,previous),approvedBy:"sistema"});
+    }
+    const next=new Date(previous+"-01T12:00:00Z");next.setUTCMonth(next.getUTCMonth()+1);previous=next.toISOString().slice(0,7);
+  }
+  db.put("system","month",{month});
 }
 function answers_(type, a, db) {
   const out = {},
@@ -487,6 +504,7 @@ function dispatch_(db, q) {
   const u = authenticated_(db, q.token);
   db.actor = u;
   db.action = q.action;
+  rollover_(db,nowLocal_());
   const p = q.data || {},
     admin = u.role === "Administrador",
     staff = u.role !== "Barbero";
@@ -1376,7 +1394,13 @@ function quantityToday_(rule, date, group, db, random) {
     const existing=db.list("slot").filter(s=>s.schedule===rule.id&&s.date===date&&s.status!=="Cancelado"&&s.status!=="Reprogramado"&&(!rule.each||s.barber===group[0].id));
     return Math.max(0,rule.count-existing.length);
   }
-  const [first, last] = calendarPeriod_(date, rule.period);
+  let [first, last] = calendarPeriod_(date, rule.period);
+  if(rule.period==="week"){
+    const monthStart=date.slice(0,7)+"-01";
+    const monthEnd=new Date(Date.UTC(Number(date.slice(0,4)),Number(date.slice(5,7)),0)).toISOString().slice(0,10);
+    first=first<monthStart?monthStart:first;
+    last=last>monthEnd?monthEnd:last;
+  }
   const used = db
     .list("slot")
     .filter(
@@ -1480,6 +1504,7 @@ function tick_() {
       now = nowLocal_(),
       day = now.slice(0, 10);
     db.action = "Programación automática";
+    rollover_(db,now);
     generate_(db, day, Math.random, now.slice(11));
     db.commit();
     let budget = 20;
