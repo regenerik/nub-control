@@ -543,6 +543,27 @@ function dispatch_(db, q) {
     db.put("session", digest_(q.token), { expires: 0 });
     return true;
   }
+  if (q.action === "barberHistory") {
+    ensure_(u.role === "Barbero", "Acceso denegado");
+    const current=nowLocal_().slice(0,7), prefix=u.id+"/";
+    const months=new Set();
+    for(const close of db.list("close")) if(close.id.startsWith(prefix)&&close.id.slice(prefix.length)<current&&close.closed) months.add(close.id.slice(prefix.length));
+    for(const report of db.list("report")) if(report.barber===u.id&&report.status==="Completado"&&report.date.slice(0,7)<current) months.add(report.date.slice(0,7));
+    return Array.from(months).sort().reverse().map(month=>{
+      const close=db.get("close",prefix+month);
+      if(close?.closed){const s=close.summary;return {month,closed:true,revenue:s.plan?.revenue??null,rate:s.rate??null,payout:s.payout??null};}
+      return {month,closed:false,revenue:null,rate:null,payout:null};
+    });
+  }
+  if (q.action === "barberHistoryDetails") {
+    ensure_(u.role === "Barbero", "Acceso denegado");
+    const month=month_(p.month);
+    ensure_(month<nowLocal_().slice(0,7),"Elegí un mes anterior");
+    const rules=rules_(db,month);
+    return db.list("report").filter(r=>r.barber===u.id&&r.date.startsWith(month)&&r.status==="Completado")
+      .map(r=>({id:r.id,date:r.date,time:r.time,type:r.type,answers:r.answers,notes:r.notes,score:score_(r.type,r.answers,rules)}))
+      .sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  }
   if (q.action === "view") {
     for (const slot of db.list("slot")) {
       const schedule = db.get("schedule", slot.schedule);

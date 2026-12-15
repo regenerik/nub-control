@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Data, Result, Report, currency, fmtDate, typeName, csv } from "./lib";
+import { api, Data, Result, Report, currency, fmtDate, typeName, csv } from "./lib";
 export function Overview({ d, month, onMonthChange }: { d: Data; month:string; onMonthChange:(month:string)=>void }) {
   const [id, setId] = useState("");
   const b = d.results.find((x) => x.id === id) || d.results[0];
@@ -223,6 +223,54 @@ function Trend({ reports }: { reports: Report[] }) {
     </div>
   );
 }
+type HistoryMonth = {month:string;closed:boolean;revenue:number|null;rate:number|null;payout:number|null};
+type HistoryControl = Pick<Report, "id"|"date"|"time"|"type"|"answers"|"notes"|"score">;
+export function BarberHistory({d}:{d:Data}) {
+  const [months,setMonths]=useState<HistoryMonth[]|null>(null);
+  const [error,setError]=useState("");
+  const [open,setOpen]=useState<string|null>(null);
+  const [details,setDetails]=useState<Record<string,HistoryControl[]>>({});
+  const [loading,setLoading]=useState<Record<string,boolean>>({});
+  const [detailError,setDetailError]=useState<Record<string,string>>({});
+  const loadMonths=()=>{setError("");api<HistoryMonth[]>("barberHistory").then(setMonths).catch(e=>setError(e.message));};
+  useEffect(()=>{loadMonths();},[]);
+  const toggle=async(month:string)=>{
+    if(open===month){setOpen(null);return;}
+    setOpen(month);
+    if(details[month]||loading[month])return;
+    setDetailError(old=>({...old,[month]:""}));
+    setLoading(old=>({...old,[month]:true}));
+    try {const rows=await api<HistoryControl[]>("barberHistoryDetails",{month});setDetails(old=>({...old,[month]:rows}));}
+    catch(e){setDetailError(old=>({...old,[month]:(e as Error).message}));}
+    finally{setLoading(old=>({...old,[month]:false}));}
+  };
+  const monthName=(month:string)=>new Intl.DateTimeFormat("es-AR",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z"));
+  if(error)return <div className="notice"><p>No se pudo cargar el historial: {error}</p><button onClick={loadMonths}>Reintentar</button></div>;
+  if(!months)return <p role="status">Cargando meses anteriores…</p>;
+  if(!months.length)return <p className="empty">Todavía no hay meses anteriores para mostrar.</p>;
+  return <section className="barber-history" aria-label="Meses anteriores">
+    {months.map(item=><article className="history-month" key={item.month}>
+      <button type="button" className="history-month-toggle" aria-expanded={open===item.month} onClick={()=>void toggle(item.month)}>
+        <span className="history-month-title">{monthName(item.month)}</span><span aria-hidden="true">{open===item.month?"−":"+"}</span>
+        <span className="history-month-values">
+          <span><small>Facturación bruta</small><strong>{currency(item.revenue)}</strong></span>
+          <span><small>Porcentaje alcanzado</small><strong>{item.rate===null?"Sin cierre":item.rate+" %"}</strong></span>
+          <span><small>Ganancia con tu porcentaje</small><strong>{currency(item.payout)}</strong></span>
+        </span>
+      </button>
+      {!item.closed&&<p>Este mes todavía no tiene un cierre guardado.</p>}
+      {open===item.month&&<div className="history-month-details">
+        <h3>Controles del mes</h3>
+        {loading[item.month]?<p role="status">Cargando controles…</p>:detailError[item.month]?<p role="alert">No se pudieron cargar los controles. Cerrá y abrí el mes para reintentar.</p>:!details[item.month]?.length?<p>No hay controles realizados en este mes.</p>:details[item.month].map(r=><div className="history-control" key={r.id}>
+          <strong>{typeName(d,r.type)}</strong><span>{fmtDate(r.date)} · {r.time}</span>
+          <b>{!r.score[1]?"Exceptuado":r.score[0]===r.score[1]&&r.answers.critica!=="Sí"?"Positivo":"Negativo"}</b>
+          {Object.entries(r.answers).map(([key,value])=><p key={key}>{key} · {value}</p>)}{r.notes&&<p>{r.notes}</p>}
+        </div>)}
+      </div>}
+    </article>)}
+  </section>;
+}
+
 export function History({
   d,
   edit,

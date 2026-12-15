@@ -237,6 +237,17 @@ form,
 .barber-payout small, .barber-payout strong { display: block; }
 .barber-payout strong { font-size: 1.35rem; overflow-wrap: anywhere; }
 .barber-mobile-menu, .barber-card-period { display: none; }
+.barber-history { display: grid; gap: 12px; }
+.history-month { padding: 0; overflow: hidden; }
+.history-month-toggle { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px; width: 100%; padding: 20px; text-align: left; color: inherit; background: transparent; border: 0; }
+.history-month-title { text-transform: capitalize; font-size: 1.2rem; }
+.history-month-values { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.history-month-values strong { display: block; margin-top: 6px; overflow-wrap: anywhere; }
+.history-month > p, .history-month-details { margin: 0; padding: 0 20px 20px; }
+.history-month-details { border-top: 1px solid var(--line); }
+.history-control { display: grid; gap: 5px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.history-control span { color: var(--muted); }
+.history-control p { margin: 0; overflow-wrap: anywhere; }
 .avatar {
   width: 90px;
   height: 90px;
@@ -430,6 +441,7 @@ pre {
   .barber-summary-heading, .barber-overview-heading { display: none; }
   .barber-card-period { display: block; grid-column: 1 / -1; min-width: 0; width: 100%; }
   .barber-card-period input { width: 100%; max-width: 100%; }
+  .history-month-values { grid-template-columns: 1fr; }
   .section {
     align-items: flex-end;
   }

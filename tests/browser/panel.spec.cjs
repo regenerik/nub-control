@@ -45,9 +45,13 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       levels: [32],
       users: [user],
     };
-    await page.route("https://api.example.test/test", (route) =>
-      route.fulfill({ json: { ok: true, data: d } }),
-    );
+    let detailRequests=0;
+    await page.route("https://api.example.test/test", (route) => {
+      const action=route.request().postDataJSON().action;
+      if(action==='barberHistory') return route.fulfill({json:{ok:true,data:[{month:'2026-11',closed:true,revenue:100000,rate:35,payout:35000},{month:'2026-10',closed:true,revenue:50000,rate:32,payout:16000}]}});
+      if(action==='barberHistoryDetails'){detailRequests++;return route.fulfill({json:{ok:true,data:[{id:'control',date:'2026-11-04',time:'12:00',type:'Servicios',answers:{estado:'En horario'},score:[1,1],notes:''}]}});}
+      return route.fulfill({ json: { ok: true, data: d } });
+    });
     await page.goto("/");
     if (role === "Barbero") {
       await expect(page.locator('.barber-hero')).toBeVisible();
@@ -75,14 +79,21 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       await page.getByRole('button', {name:'Menú', exact:true}).click();
     }
     await page.getByRole("button", { name: "Historial", exact: true }).click();
-    await expect(
-      page.getByText("No hay controles para estos filtros."),
-    ).toBeVisible();
     if (role === "Barbero") {
+      await expect(page.getByText('noviembre de 2026')).toBeVisible();
+      expect(detailRequests).toBe(0);
+      await expect(page.getByRole('button',{name:'Exportar CSV'})).toHaveCount(0);
+      await page.getByRole('button',{name:/noviembre de 2026/i}).click();
+      await expect(page.getByText('Servicio en horario')).toBeVisible();
+      expect(detailRequests).toBe(1);
+      await page.getByRole('button',{name:/noviembre de 2026/i}).click();
+      await page.getByRole('button',{name:/noviembre de 2026/i}).click();
+      expect(detailRequests).toBe(1);
       await expect(
         page.getByRole("button", { name: "Administración", exact: true }),
       ).toHaveCount(0);
     } else {
+      await expect(page.getByText("No hay controles para estos filtros.")).toBeVisible();
       await page.getByRole("button", { name: "Agenda", exact: true }).click();
       await page
         .getByRole("button", { name: "Registrar control", exact: true })

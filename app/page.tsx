@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Data, fmtDate, Report, Slot, typeName } from "./lib";
-import { Overview, History } from "./Dashboard";
+import { Overview, History, BarberHistory } from "./Dashboard";
 import { Admin } from "./Admin";
 import { ReportForm } from "./ReportForm";
 import { notifications } from "./notifications";
@@ -315,14 +315,14 @@ export default function Page() {
               <small>NEGRO URBAN BARBER</small>
               <h1>{form ? "Control operativo" : tab}</h1>
             </div>
-            <label className="header-period">
+            {(staff || tab !== "Historial") && <label className="header-period">
               Período
               <input
                 type="month"
                 value={month}
                 onChange={(e) => changeMonth(e.target.value)}
               />
-            </label>
+            </label>}
           </header>
           {toast}
           {decision&&<dialog ref={dialog} aria-labelledby="decision-title" onCancel={e=>{e.preventDefault();decision.resolve(null);setDecision(null);}}>
@@ -342,7 +342,7 @@ export default function Page() {
             ) : tab === "Resumen" ? (
               <Overview d={d} month={month} onMonthChange={changeMonth} />
             ) : tab === "Historial" ? (
-              <><History
+              !staff ? <BarberHistory d={d} /> : <><History
                 d={d}
                 edit={(r) => F({ old: r })}
                 invalidate={(r)=>{void mutate("invalidate",{id:r.id})}}
