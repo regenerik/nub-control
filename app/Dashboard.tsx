@@ -52,8 +52,8 @@ export function Overview({ d, month, onMonthChange }: { d: Data; month:string; o
             <span>%</span>
           </div>
           <b>{b.name}</b>{b.rate>=32&&b.rate<=40&&Number.isInteger(b.rate)&&<small>Nivel {b.rate-32+(d.user.role === "Barbero" ? 1 : 0)} de {d.user.role === "Barbero" ? 9 : 8}</small>}
-          {d.user.role === "Barbero" && <div className="barber-payout"><small>Tu ganancia por servicios {b.closed ? "definitiva" : "hasta ahora"}</small><strong>{currency(b.payout)}</strong></div>}
         </div>
+        {d.user.role === "Barbero" && <div className="barber-payout"><small>Tu ganancia por servicios {b.closed ? "definitiva" : "hasta ahora"}</small><strong>{currency(b.payout)}</strong></div>}
         <div className="heroAside">
           Base <b>{b.base} %</b>
           <br />

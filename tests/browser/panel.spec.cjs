@@ -71,9 +71,13 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       const positions = await page.locator('.barber-hero').evaluate(el => {
         const photo = el.querySelector('.avatar').getBoundingClientRect();
         const rate = el.querySelector('.rate').getBoundingClientRect();
-        return { photoRight: photo.right, rateLeft: rate.left, width: document.documentElement.scrollWidth, viewport: innerWidth };
+        const level = [...el.querySelectorAll('small')].find(x => x.textContent.includes('Nivel')).getBoundingClientRect();
+        const payout = el.querySelector('.barber-payout').getBoundingClientRect();
+        return { photoRight: photo.right, photoBottom: photo.bottom, levelBottom: level.bottom, payoutTop: payout.top, rateLeft: rate.left, width: document.documentElement.scrollWidth, viewport: innerWidth };
       });
       expect(positions.photoRight).toBeLessThanOrEqual(positions.rateLeft);
+      expect(positions.photoBottom).toBeGreaterThanOrEqual(positions.levelBottom);
+      expect(positions.payoutTop).toBeGreaterThanOrEqual(positions.photoBottom);
       expect(positions.width).toBeLessThanOrEqual(positions.viewport);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByRole('button', {name:'Menú', exact:true}).click();
