@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Data, Result, Report, currency, fmtDate, typeName, csv } from "./lib";
-export function Overview({ d, month }: { d: Data; month:string }) {
+export function Overview({ d, month, onMonthChange }: { d: Data; month:string; onMonthChange:(month:string)=>void }) {
   const [id, setId] = useState("");
   const b = d.results.find((x) => x.id === id) || d.results[0];
   if (!b) return <p className="empty">Todavía no hay barberos registrados.</p>;
@@ -25,7 +25,7 @@ export function Overview({ d, month }: { d: Data; month:string }) {
     ];
   return (
     <>
-      <header className="section">
+      <header className={"section" + (d.user.role === "Barbero" ? " barber-overview-heading" : "")}>
         <h2>Desempeño mensual</h2>
         {d.user.role !== "Barbero" && (
           <select
@@ -45,7 +45,7 @@ export function Overview({ d, month }: { d: Data; month:string }) {
         <Avatar key={b.photo} b={b} />
         <div>
           <small>
-            {b.closed ? "COMISIÓN DEFINITIVA" : "COMISIÓN PROVISIONAL"}
+            {b.closed ? "COMISIÓN DEFINITIVA" : d.user.role === "Barbero" ? "Comisión alcanzada hasta ahora" : "COMISIÓN PROVISIONAL"}
           </small>
           <div className="rate">
             {b.rate}
@@ -65,6 +65,7 @@ export function Overview({ d, month }: { d: Data; month:string }) {
             </>
           )}
         </div>
+        {d.user.role === "Barbero" && <label className="barber-card-period">Período<input type="month" value={month} onChange={e => onMonthChange(e.target.value)} /></label>}
       </div>
       <div className="metrics">
         {d.user.role !== "Barbero" && <article>

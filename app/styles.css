@@ -236,6 +236,7 @@ form,
 .barber-payout { margin-top: 12px; }
 .barber-payout small, .barber-payout strong { display: block; }
 .barber-payout strong { font-size: 1.35rem; overflow-wrap: anywhere; }
+.barber-mobile-menu, .barber-card-period { display: none; }
 .avatar {
   width: 90px;
   height: 90px;
@@ -419,6 +420,18 @@ pre {
   .barber-hero .avatar { width: 78px; height: 78px; }
   .barber-hero .heroAside { grid-column: 1 / -1; }
   .barber-hero .rate { font-size: clamp(48px, 15vw, 68px); }
+  .barber-mast { position: relative; z-index: 5; }
+  .barber-mast .mast-logout, .barber-shell > aside { display: none; }
+  .barber-mobile-menu { display: block; position: relative; }
+  .barber-mobile-menu .menu-toggle { min-width: 46px; min-height: 44px; padding: 6px 10px; }
+  .barber-mast .menu-toggle span { font-size: 1.5rem; line-height: 1; color: inherit; }
+  .barber-mobile-menu nav { position: absolute; right: 0; top: calc(100% + 8px); min-width: 190px; margin: 0; padding: 8px; display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 12px 30px #0008; }
+  .barber-mobile-menu nav button { width: 100%; }
+  .barber-summary-heading .header-period { display: none; }
+  .barber-overview-heading { margin-bottom: 10px; }
+  .barber-overview-heading h2 { margin-top: 0; }
+  .barber-card-period { display: block; grid-column: 1 / -1; min-width: 0; width: 100%; }
+  .barber-card-period input { width: 100%; max-width: 100%; }
   .section {
     align-items: flex-end;
   }

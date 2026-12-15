@@ -27,6 +27,7 @@ export default function Page() {
   const [decision,setDecision]=useState<{title:string;needsReason:boolean;resolve:(value:string|null)=>void}|null>(null);
   const dialog=useRef<HTMLDialogElement>(null);
   const [notificationHelp, setNotificationHelp] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
   const helpDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (notificationHelp) helpDialog.current?.showModal();
@@ -177,6 +178,16 @@ export default function Page() {
     T(v);
     F(null);
     msg("");
+    setMobileMenu(false);
+  };
+  const changeMonth = (value: string) => {
+    if (value) { D(null); M(value); F(null); }
+  };
+  const logout = async () => {
+    setMobileMenu(false); Q(true); setLoggingOut(true);
+    try { await api("logout"); end(); }
+    catch { msg("No se pudo cerrar la sesión en el servidor. Volvé a intentar."); }
+    finally { Q(false); setLoggingOut(false); }
   };
   const toast = session && busy ? <div className="app-toast" role="status"><span className="spinner" aria-hidden="true"/>{loggingOut?"Cerrando sesión…":"Guardando…"}</div> : message && (
     <div role="status" className="app-toast">
@@ -260,26 +271,23 @@ export default function Page() {
     pending = d.slots.filter((s) => ["Pendiente","Vencido"].includes(s.status)).length;
   return (
     <>
-      <div className="mast">
+      <div className={"mast" + (!staff ? " barber-mast" : "")}>
         <Brand />
-        <button
-          className="quiet"
-          onClick={async () => {
-            Q(true);setLoggingOut(true);
-            try {
-              await api("logout");
-              end();
-            } catch (e) {
-              msg(
-                "No se pudo cerrar la sesión en el servidor. Volvé a intentar.",
-              );
-            } finally {Q(false);setLoggingOut(false);}
-          }}
-        >
+        <button className="quiet mast-logout" onClick={logout}>
           Cerrar sesión
         </button>
+        {!staff && <div className="barber-mobile-menu">
+          <button type="button" className="quiet menu-toggle" aria-label="Menú" aria-expanded={mobileMenu} aria-controls="barber-mobile-navigation" onClick={() => setMobileMenu(!mobileMenu)}>
+            <span aria-hidden="true">☰</span>
+          </button>
+          {mobileMenu && <nav id="barber-mobile-navigation" aria-label="Menú del barbero">
+            <button className={tab === "Resumen" ? "active" : ""} onClick={() => changeTab("Resumen")}>Resumen</button>
+            <button className={tab === "Historial" ? "active" : ""} onClick={() => changeTab("Historial")}>Historial</button>
+            <button onClick={logout}>Cerrar sesión</button>
+          </nav>}
+        </div>}
       </div>
-      <div className="shell">
+      <div className={"shell" + (!staff ? " barber-shell" : "")}>
         <aside>
           <small>{d.user.role.toUpperCase()}</small>
           <h3>{d.user.name}</h3>
@@ -302,23 +310,17 @@ export default function Page() {
           </nav>
         </aside>
         <main className="desk">
-          <header className="section">
+          <header className={"section" + (!staff && tab === "Resumen" && !form ? " barber-summary-heading" : "")}>
             <div>
               <small>NEGRO URBAN BARBER</small>
               <h1>{form ? "Control operativo" : tab}</h1>
             </div>
-            <label>
+            <label className="header-period">
               Período
               <input
                 type="month"
                 value={month}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    D(null);
-                    M(e.target.value);
-                    F(null);
-                  }
-                }}
+                onChange={(e) => changeMonth(e.target.value)}
               />
             </label>
           </header>
@@ -338,7 +340,7 @@ export default function Page() {
                 done={() => F(null)}
               />
             ) : tab === "Resumen" ? (
-              <Overview d={d} month={month} />
+              <Overview d={d} month={month} onMonthChange={changeMonth} />
             ) : tab === "Historial" ? (
               <><History
                 d={d}

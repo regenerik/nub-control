@@ -58,6 +58,8 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
     if (role === "Barbero") {
       await expect(page.getByText("Nivel 1 de 9")).toBeVisible();
       await expect(page.getByText("Tu ganancia por servicios hasta ahora")).toBeVisible();
+      await expect(page.getByText("Comisión alcanzada hasta ahora")).toBeVisible();
+      await expect(page.locator('.barber-hero').getByLabel('Período')).toBeVisible();
       await page.setViewportSize({ width: 320, height: 700 });
       const positions = await page.locator('.barber-hero').evaluate(el => {
         const photo = el.querySelector('.avatar').getBoundingClientRect();
@@ -67,6 +69,7 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       expect(positions.photoRight).toBeLessThanOrEqual(positions.rateLeft);
       expect(positions.width).toBeLessThanOrEqual(positions.viewport);
       await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole('button', {name:'Menú', exact:true}).click();
     }
     await page.getByRole("button", { name: "Historial", exact: true }).click();
     await expect(
@@ -94,6 +97,7 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    if (role === "Barbero") await page.getByRole('button', {name:'Menú', exact:true}).click();
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(
       page.getByRole("heading", { name: "Ingresá a tu panel." }),
