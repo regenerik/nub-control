@@ -241,6 +241,12 @@ form,
 .barber-hero .heroAside { grid-column: 3; grid-row: 1 / 3; }
 .barber-mobile-menu, .barber-card-period { display: none; }
 .barber-history { display: grid; gap: 12px; }
+.settlement > label { max-width: 360px; }
+.settlement h3 { margin: 24px 0 12px; }
+.settlement article + article { margin-top: 12px; }
+.settlement article h4 { margin: 0 0 14px; text-transform: capitalize; }
+.settlement-values { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.settlement-values strong { display: block; margin-top: 6px; overflow-wrap: anywhere; }
 .history-month { padding: 0; overflow: hidden; }
 .history-month-toggle { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px; width: 100%; padding: 20px; text-align: left; color: inherit; background: transparent; border: 0; }
 .history-month-title { text-transform: capitalize; font-size: 1.2rem; }
@@ -446,6 +452,7 @@ pre {
   .barber-card-period { display: block; grid-column: 1 / -1; min-width: 0; width: 100%; }
   .barber-card-period input { width: 100%; max-width: 100%; }
   .history-month-values { grid-template-columns: 1fr; }
+  .settlement-values { grid-template-columns: 1fr; }
   .section {
     align-items: flex-end;
   }

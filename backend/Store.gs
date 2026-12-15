@@ -156,7 +156,7 @@ function doPost(e) {
     let snapshot;
     const data = locked_(() => {
       const db = db_();
-      if(q.action==="view")db.deferCash=true;
+      if(q.action==="view"||q.action==="adminSettlement")db.deferCash=true;
       const value = dispatch_(db, q);
       db.commit();
       snapshot=db;
@@ -174,6 +174,14 @@ function doPost(e) {
         person.payout=revenue==null?null:revenue*person.rate/100;
         person.total=revenue==null?null:Math.max(person.payout,person.guarantee||0);
       }
+    }
+    if(q.action==="adminSettlement"&&!data.current.closed){
+      const cash=caja_(snapshot,data.barber,data.month), configured=snapshot.get("cash",data.barber), person=data.current;
+      if(configured?.cell)person.plan.revenue=cash.revenue;
+      person.cashError=cash.error;
+      const revenue=person.plan.revenue;
+      person.payout=revenue==null?null:revenue*person.rate/100;
+      person.total=revenue==null?null:Math.max(person.payout,person.guarantee||0);
     }
     return json_({ ok: true, data });
   } catch (e) {

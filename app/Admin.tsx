@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Data, Mutate } from "./lib";
+import { useEffect, useState } from "react";
+import { api, currency, Data, Mutate, Result } from "./lib";
 import { Schedules } from "./Schedules";
 import { CashSettings } from "./CashSettings";
 const managedElsewhere=["limits","arrivalMinimum","serviceMinimum","cleanMinimum","reviewStep","arrivalPartial","arrivalThreshold","serviceThreshold","cleanThreshold"];
@@ -16,6 +16,22 @@ const ruleLabels: Record<string, string> = {
   reviewCap: "Cantidad máxima de aumentos por reseñas",
   reviewBonus: "Puntos que suma cada aumento",
 };
+type Settlement = {barber:string;month:string;current:Result;closed:{month:string;revenue:number|null;rate:number|null;payout:number|null}[]};
+function BarberSettlement({d,bid,onSelect}:{d:Data;bid:string;onSelect:(id:string)=>void}){
+  const [data,setData]=useState<Settlement|null>(null),[error,setError]=useState(""),[attempt,retry]=useState(0);
+  useEffect(()=>{if(!bid)return;let live=true;setData(null);setError("");api<Settlement>("adminSettlement",{barber:bid}).then(value=>{if(live)setData(value)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false};},[bid,attempt]);
+  const name=(month:string)=>new Intl.DateTimeFormat("es-AR",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z"));
+  const values=(revenue:number|null,rate:number|null,payout:number|null)=><div className="settlement-values"><div><small>Facturación total</small><strong>{currency(revenue)}</strong></div><div><small>Porcentaje alcanzado</small><strong>{rate==null?"Sin datos":rate+" %"}</strong></div><div><small>Facturación final</small><strong>{currency(payout)}</strong></div></div>;
+  return <section className="settlement">
+    <label>Barbero<select value={bid} onChange={e=>onSelect(e.target.value)}>{d.results.map(b=><option value={b.id} key={b.id}>{b.name}</option>)}</select></label>
+    {!bid?<p>No hay barberos registrados.</p>:error?<div className="notice"><p>No se pudo cargar la liquidación: {error}</p><button type="button" onClick={()=>retry(attempt+1)}>Reintentar</button></div>:!data||data.barber!==bid?<p role="status" className="loading-indicator"><span className="spinner" aria-hidden="true"/>Cargando liquidación…</p>:<>
+      <h3>Estado mes actual · {name(data.month)}</h3>
+      <article>{values(data.current.plan.revenue,data.current.rate,data.current.payout)}{data.current.cashError&&data.current.plan.revenue==null&&<p>{data.current.cashError}</p>}</article>
+      <h3>Meses cerrados</h3>
+      {data.closed.length?data.closed.map(m=><article key={m.month}><h4>{name(m.month)}</h4>{values(m.revenue,m.rate,m.payout)}</article>):<p>No hay meses cerrados para este barbero.</p>}
+    </>}
+  </section>;
+}
 export function Admin({
   d,
   month,
@@ -113,7 +129,7 @@ export function Admin({
           </button>
         ))}
       </div>
-      {tab === "Caja anual" ? <CashSettings d={d} month={month} mutate={mutate}/> : tab === "Programación" ? (
+      {tab === "Liquidación" ? <BarberSettlement d={d} bid={bid} onSelect={B}/> : tab === "Caja anual" ? <CashSettings d={d} month={month} mutate={mutate}/> : tab === "Programación" ? (
         <Schedules d={d} month={month} mutate={mutate} />
       ) : tab === "Auditoría" ? (
         <>
@@ -153,16 +169,6 @@ export function Admin({
               case "Equipo":
                 action = "user";
                 p = { ...v, id: userId, active: f.has("active") };
-                break;
-              case "Liquidación":
-                action = String(v.operation);
-                p = {
-                  barber: bid,
-                  month,
-                  days: num("days"),
-                  revenue: v.revenue === "" ? null : num("revenue"),
-                  reviewed: f.has("reviewed"),
-                };
                 break;
               case "Reglas":
                 action = "rule";
@@ -277,55 +283,6 @@ export function Admin({
                   Gestionar fotografías por nivel
                 </button>
               )}
-            </>
-          )}
-          {tab === "Liquidación" && (
-            <><p>Consultá la comisión calculada con los datos de caja. Al terminar el mes podés revisar y aprobar el importe. La facturación manual se usa cuando el barbero no tiene una celda vinculada.</p>
-              {barberSelect}
-              <p>
-                {month} ·{" "}
-                {barber?.closed
-                  ? "Aprobado"
-                  : barber?.covered
-                    ? "Cobertura completa"
-                    : "Revisar cobertura"}
-              </p>
-              <label>
-                Operación
-                <select name="operation">
-                  {barber?.closed ? (
-                    <option value="reopen">Reabrir el mes</option>
-                  ) : (
-                    <>
-                      <option value="plan">
-                        Guardar jornadas y facturación
-                      </option>
-                      <option value="close">
-                        Aprobar los datos guardados y cerrar
-                      </option>
-                    </>
-                  )}
-                </select>
-              </label>
-              {field(
-                "Jornadas evaluables previstas",
-                "days",
-                "number",
-                barber?.plan.days ?? "",
-                false,
-              )}
-              {field(
-                "Facturación de caja (ARS)",
-                "revenue",
-                "number",
-                barber?.plan.revenue ?? "",
-                false,
-              )}
-              <label>
-                <input name="reviewed" type="checkbox" /> Verifiqué jornadas,
-                excepciones y tres controles semanales por rubro sobre los datos
-                guardados.
-              </label>
             </>
           )}
           {tab === "Reglas" && (

@@ -143,6 +143,14 @@ function dispatch_(db, q) {
   const p = q.data || {},
     admin = u.role === "Administrador",
     staff = u.role !== "Barbero";
+  if(q.action==="adminSettlement"){
+    ensure_(admin,"Acceso denegado");
+    const person=barber_(db,p.barber), current=nowLocal_().slice(0,7), prefix=person.id+"/";
+    const closed=db.list("close").filter(x=>x.closed&&x.id.startsWith(prefix)&&x.id.slice(prefix.length)<current)
+      .map(x=>({month:x.id.slice(prefix.length),revenue:x.summary?.plan?.revenue??null,rate:x.summary?.rate??null,payout:x.summary?.payout??null}))
+      .sort((a,b)=>b.month.localeCompare(a.month));
+    return {barber:person.id,month:current,current:summary_(db,person.id,current),closed};
+  }
   if (q.action === "pushKey") {
     ensure_(staff, "Acceso denegado");
     return pushKeys_().pub;

@@ -511,6 +511,14 @@ function dispatch_(db, q) {
   const p = q.data || {},
     admin = u.role === "Administrador",
     staff = u.role !== "Barbero";
+  if(q.action==="adminSettlement"){
+    ensure_(admin,"Acceso denegado");
+    const person=barber_(db,p.barber), current=nowLocal_().slice(0,7), prefix=person.id+"/";
+    const closed=db.list("close").filter(x=>x.closed&&x.id.startsWith(prefix)&&x.id.slice(prefix.length)<current)
+      .map(x=>({month:x.id.slice(prefix.length),revenue:x.summary?.plan?.revenue??null,rate:x.summary?.rate??null,payout:x.summary?.payout??null}))
+      .sort((a,b)=>b.month.localeCompare(a.month));
+    return {barber:person.id,month:current,current:summary_(db,person.id,current),closed};
+  }
   if (q.action === "pushKey") {
     ensure_(staff, "Acceso denegado");
     return pushKeys_().pub;
@@ -1758,7 +1766,7 @@ function doPost(e) {
     let snapshot;
     const data = locked_(() => {
       const db = db_();
-      if(q.action==="view")db.deferCash=true;
+      if(q.action==="view"||q.action==="adminSettlement")db.deferCash=true;
       const value = dispatch_(db, q);
       db.commit();
       snapshot=db;
@@ -1776,6 +1784,14 @@ function doPost(e) {
         person.payout=revenue==null?null:revenue*person.rate/100;
         person.total=revenue==null?null:Math.max(person.payout,person.guarantee||0);
       }
+    }
+    if(q.action==="adminSettlement"&&!data.current.closed){
+      const cash=caja_(snapshot,data.barber,data.month), configured=snapshot.get("cash",data.barber), person=data.current;
+      if(configured?.cell)person.plan.revenue=cash.revenue;
+      person.cashError=cash.error;
+      const revenue=person.plan.revenue;
+      person.payout=revenue==null?null:revenue*person.rate/100;
+      person.total=revenue==null?null:Math.max(person.payout,person.guarantee||0);
     }
     return json_({ ok: true, data });
   } catch (e) {
