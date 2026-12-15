@@ -27,6 +27,7 @@ export default function Page() {
   const [decision,setDecision]=useState<{title:string;needsReason:boolean;resolve:(value:string|null)=>void}|null>(null);
   const dialog=useRef<HTMLDialogElement>(null);
   const [notificationHelp, setNotificationHelp] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const helpDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -65,6 +66,7 @@ export default function Page() {
   }, []);
   const reload = useCallback(async () => {
     if (!session || !month) return;
+    setLoadFailed(false);
     const id = ++seq.current;
     try {
       const data = await api<Data>("view", { month });
@@ -112,6 +114,7 @@ export default function Page() {
     } catch (e) {
       if (id !== seq.current) return;
       const error = String((e as Error).message);
+      setLoadFailed(true);
       if (error === "Sesión expirada") end();
       msg(error);
     }
@@ -248,7 +251,7 @@ export default function Page() {
               </label>
               <button disabled={busy}>Ingresar</button>
             </form>
-            {busy && <p>Validando acceso…</p>}
+            {busy && <p className="loading-indicator" role="status"><span className="spinner" aria-hidden="true"/>Validando acceso…</p>}
             {toast}
           </section>
         </div>
@@ -258,7 +261,7 @@ export default function Page() {
     return (
       <main className="loading">
         <Brand />
-        <h2>Cargando tu panel…</h2>
+        {loadFailed ? <h2>No se pudo cargar tu panel</h2> : <h2 className="loading-indicator" role="status"><span className="spinner" aria-hidden="true"/>Cargando tu panel…</h2>}
         {toast}
         <button onClick={reload}>Volver a intentar</button>
         <button className="quiet" onClick={end}>
@@ -271,23 +274,25 @@ export default function Page() {
     pending = d.slots.filter((s) => ["Pendiente","Vencido"].includes(s.status)).length;
   return (
     <>
-      <div className={"mast" + (!staff ? " barber-mast" : "")}>
+      <div className={"mast" + (!staff || admin ? " mobile-nav-mast" : "")}>
         <Brand />
         <button className="quiet mast-logout" onClick={logout}>
           Cerrar sesión
         </button>
-        {!staff && <div className="barber-mobile-menu">
+        {(!staff || admin) && <div className="barber-mobile-menu">
           <button type="button" className="quiet menu-toggle" aria-label="Menú" aria-expanded={mobileMenu} aria-controls="barber-mobile-navigation" onClick={() => setMobileMenu(!mobileMenu)}>
             <span aria-hidden="true">☰</span>
           </button>
-          {mobileMenu && <nav id="barber-mobile-navigation" aria-label="Menú del barbero">
+          {mobileMenu && <nav id="barber-mobile-navigation" aria-label="Menú principal">
+            {admin && <button className={tab === "Agenda" ? "active" : ""} onClick={() => changeTab("Agenda")}>Controles{pending > 0 ? " · " + pending : ""}</button>}
             <button className={tab === "Resumen" ? "active" : ""} onClick={() => changeTab("Resumen")}>Resumen</button>
             <button className={tab === "Historial" ? "active" : ""} onClick={() => changeTab("Historial")}>Historial</button>
+            {admin && <button className={tab === "Administración" ? "active" : ""} onClick={() => changeTab("Administración")}>Administración</button>}
             <button onClick={logout}>Cerrar sesión</button>
           </nav>}
         </div>}
       </div>
-      <div className={"shell" + (!staff ? " barber-shell" : "")}>
+      <div className={"shell" + (!staff || admin ? " mobile-nav-shell" : "")}>
         <aside>
           <small>{d.user.role.toUpperCase()}</small>
           <h3>{d.user.name}</h3>
@@ -303,7 +308,7 @@ export default function Page() {
                 key={t}
                 onClick={() => changeTab(t)}
               >
-                {t}
+                {t === "Agenda" ? "Controles" : t}
                 {t === "Agenda" && pending > 0 ? " · " + pending : ""}
               </button>
             ))}
@@ -313,7 +318,7 @@ export default function Page() {
           <header className={"section" + (!staff && tab === "Resumen" && !form ? " barber-summary-heading" : "")}>
             <div>
               <small>NEGRO URBAN BARBER</small>
-              <h1>{form ? "Control operativo" : tab}</h1>
+              <h1>{form ? "Control operativo" : tab === "Agenda" ? "Controles" : tab}</h1>
             </div>
             {(staff || tab !== "Historial") && <label className="header-period">
               Período
@@ -396,7 +401,7 @@ export default function Page() {
                 <h2>Próximos hoy</h2>
                 <p>{pending} controles sin cumplir</p>
                 {d.slots.filter(s=>s.date===d.now.slice(0,10)&&s.status==="Programado").map(s=><article key={s.id}><b>{typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name}</b><p>{s.randomTime?"Hoy en algún horario del día":s.time}</p></article>)}
-                <h2>Agenda de controles</h2>
+                <h2>Controles programados</h2>
                 {!d.slots.some(s=>s.status!=="Cancelado") && (
                   <p className="empty">
                     No hay controles programados para este período.

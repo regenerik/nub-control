@@ -278,7 +278,7 @@ function ScheduleForm({
         <>
           <small>
             Los turnos ya generados se conservan. Podés cancelarlos desde
-            Agenda.
+            Controles.
           </small>
           <label>
             Motivo del cambio

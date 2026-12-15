@@ -246,7 +246,7 @@ export function BarberHistory({d}:{d:Data}) {
   };
   const monthName=(month:string)=>new Intl.DateTimeFormat("es-AR",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z"));
   if(error)return <div className="notice"><p>No se pudo cargar el historial: {error}</p><button onClick={loadMonths}>Reintentar</button></div>;
-  if(!months)return <p role="status">Cargando meses anteriores…</p>;
+  if(!months)return <p className="loading-indicator" role="status"><span className="spinner" aria-hidden="true"/>Cargando meses anteriores…</p>;
   if(!months.length)return <p className="empty">Todavía no hay meses anteriores para mostrar.</p>;
   return <section className="barber-history" aria-label="Meses anteriores">
     {months.map(item=><article className="history-month" key={item.month}>
@@ -261,7 +261,7 @@ export function BarberHistory({d}:{d:Data}) {
       {!item.closed&&<p>Este mes todavía no tiene un cierre guardado.</p>}
       {open===item.month&&<div className="history-month-details">
         <h3>Controles del mes</h3>
-        {loading[item.month]?<p role="status">Cargando controles…</p>:detailError[item.month]?<p role="alert">No se pudieron cargar los controles. Cerrá y abrí el mes para reintentar.</p>:!details[item.month]?.length?<p>No hay controles realizados en este mes.</p>:details[item.month].map(r=><div className="history-control" key={r.id}>
+        {loading[item.month]?<p className="loading-indicator" role="status"><span className="spinner" aria-hidden="true"/>Cargando controles…</p>:detailError[item.month]?<p role="alert">No se pudieron cargar los controles. Cerrá y abrí el mes para reintentar.</p>:!details[item.month]?.length?<p>No hay controles realizados en este mes.</p>:details[item.month].map(r=><div className="history-control" key={r.id}>
           <strong>{typeName(d,r.type)}</strong><span>{fmtDate(r.date)} · {r.time}</span>
           <b>{!r.score[1]?"Exceptuado":r.score[0]===r.score[1]&&r.answers.critica!=="Sí"?"Positivo":"Negativo"}</b>
           {Object.entries(r.answers).map(([key,value])=><p key={key}>{key} · {value}</p>)}{r.notes&&<p>{r.notes}</p>}

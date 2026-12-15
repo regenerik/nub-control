@@ -7,9 +7,9 @@ test('Eliminar programación limpia la agenda y actualiza el contador',async({pa
  await page.addInitScript(()=>sessionStorage.setItem('nub.session','a'));
  await page.route('https://api.example.test/test',async route=>{let json;try{json={ok:true,data:c.dispatch_(db,JSON.parse(route.request().postData()))};}catch(e){json={ok:false,error:e.message}}await route.fulfill({json})});
  await page.goto('/');await page.getByLabel('Período').fill('2026-12');
- await expect(page.getByRole('button',{name:'Agenda · 2'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Controles · 2'})).toBeVisible();
  await page.getByRole('button',{name:'Administración',exact:true}).click();await page.getByRole('button',{name:'Programación',exact:true}).click();
  await page.getByRole('button',{name:'Eliminar',exact:true}).click();await page.getByRole('button',{name:'Confirmar',exact:true}).click();
- await expect(page.getByRole('button',{name:'Agenda · 1'})).toBeVisible();await page.getByRole('button',{name:'Agenda · 1'}).click();
+ await expect(page.getByRole('button',{name:'Controles · 1'})).toBeVisible();await page.getByRole('button',{name:'Controles · 1'}).click();
  await expect(page.getByText('Servicio en horario · b')).toHaveCount(0);await expect(page.getByText('Limpieza · c')).toBeVisible();
 });

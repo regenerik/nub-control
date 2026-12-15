@@ -58,7 +58,7 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       await expect(page.getByText('Desempeño mensual')).toBeHidden();
     } else {
       await expect(page.getByRole("heading", {
-        name: role === "Recepcionista" ? "Agenda" : "Resumen",
+        name: role === "Recepcionista" ? "Controles" : "Resumen",
         exact: true,
       })).toBeVisible();
     }
@@ -80,8 +80,8 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       expect(positions.payoutTop).toBeGreaterThanOrEqual(positions.photoBottom);
       expect(positions.width).toBeLessThanOrEqual(positions.viewport);
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.getByRole('button', {name:'Menú', exact:true}).click();
     }
+    if (role !== "Recepcionista") await page.getByRole('button', {name:'Menú', exact:true}).click();
     await page.getByRole("button", { name: "Historial", exact: true }).click();
     if (role === "Barbero") {
       await expect(page.getByText('noviembre de 2026')).toBeVisible();
@@ -98,13 +98,15 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       ).toHaveCount(0);
     } else {
       await expect(page.getByText("No hay controles para estos filtros.")).toBeVisible();
-      await page.getByRole("button", { name: "Agenda", exact: true }).click();
+      if (role === "Administrador") await page.getByRole('button', {name:'Menú', exact:true}).click();
+      await page.getByRole("button", { name: "Controles", exact: true }).click();
       await page
         .getByRole("button", { name: "Registrar control", exact: true })
         .click();
       await expect(page.getByLabel("Hora real de llegada")).toBeVisible();
     }
     if (role === "Administrador") {
+      await page.getByRole('button', {name:'Menú', exact:true}).click();
       await page
         .getByRole("button", { name: "Administración", exact: true })
         .click();
@@ -115,7 +117,7 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    if (role === "Barbero") await page.getByRole('button', {name:'Menú', exact:true}).click();
+    if (role !== "Recepcionista") await page.getByRole('button', {name:'Menú', exact:true}).click();
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(
       page.getByRole("heading", { name: "Ingresá a tu panel." }),

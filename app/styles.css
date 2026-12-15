@@ -435,11 +435,11 @@ pre {
   .barber-hero .barber-payout { grid-column: 1 / -1; margin-top: 4px; }
   .barber-hero .heroAside { grid-column: 1 / -1; grid-row: auto; }
   .barber-hero .rate { font-size: clamp(48px, 15vw, 68px); }
-  .barber-mast { position: relative; z-index: 5; }
-  .barber-mast .mast-logout, .barber-shell > aside { display: none; }
+  .mobile-nav-mast { position: relative; z-index: 5; }
+  .mobile-nav-mast .mast-logout, .mobile-nav-shell > aside { display: none; }
   .barber-mobile-menu { display: block; position: relative; }
   .barber-mobile-menu .menu-toggle { min-width: 46px; min-height: 44px; padding: 6px 10px; }
-  .barber-mast .menu-toggle span { font-size: 1.5rem; line-height: 1; color: inherit; }
+  .mobile-nav-mast .menu-toggle span { font-size: 1.5rem; line-height: 1; color: inherit; }
   .barber-mobile-menu nav { position: absolute; right: 0; top: calc(100% + 8px); min-width: 190px; margin: 0; padding: 8px; display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 12px 30px #0008; }
   .barber-mobile-menu nav button { width: 100%; }
   .barber-summary-heading, .barber-overview-heading { display: none; }
@@ -469,6 +469,7 @@ pre {
 
 .app-toast{position:fixed;bottom:max(1rem,env(safe-area-inset-bottom));right:1rem;z-index:10;display:flex;gap:.8rem;align-items:center;max-width:calc(100vw - 2rem);padding:.7rem 1rem;background:#303828;color:#f4f8e9;border:1px solid #869b67;border-radius:8px;box-shadow:0 6px 24px #0007}
 .spinner{width:1.1rem;height:1.1rem;border:2px solid #667358;border-top-color:var(--lime);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.loading-indicator{display:flex;align-items:center;gap:.65rem}.spinner{display:inline-block;flex:none}
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 .minimum-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,145px) auto;gap:8px;align-items:center;padding:.55rem .7rem;margin:6px 0}.minimum-row input{margin:0}.minimum-row button{padding:.65rem}
 dialog{margin:auto;color:inherit;background:var(--panel);border-radius:9px;max-width:94vw}dialog::backdrop{background:#0009}
