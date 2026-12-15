@@ -15,6 +15,21 @@ function Brand() {
     </div>
   );
 }
+function PostponeControl({id,mutate}:{id:string;mutate:(action:string,data:Record<string,unknown>)=>Promise<boolean>}) {
+  const [reason,setReason]=useState("");
+  return <details><summary>No se puede evaluar ahora porque…</summary>
+    <form onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const f=new FormData(form);await mutate("postpone",{id,reason:f.get("reason"),notes:f.get("notes")||""});}}>
+      <label>Motivo<select name="reason" required value={reason} onChange={e=>setReason(e.target.value)}>
+        <option value="">Elegí un motivo…</option>
+        <option>Limpieza - hoy no tenía clientes</option>
+        <option>Tiempo de servicio - hoy no tenía clientes</option>
+        <option>Otro</option>
+      </select></label>
+      {reason==="Otro"&&<label>Describí el motivo<input name="notes" required maxLength={500}/></label>}
+      <button type="submit">Reprogramar</button>
+    </form>
+  </details>;
+}
 export default function Page() {
   const [session, setSession] = useState(""),
     [d, D] = useState<Data | null>(null),
@@ -352,7 +367,7 @@ export default function Page() {
                 edit={(r) => F({ old: r })}
                 invalidate={(r)=>{void mutate("invalidate",{id:r.id})}}
               />
-              {staff&&<section><h2>Controles programados</h2>{d.slots.filter(s=>s.status!=="Completado").map(s=><article className={s.status==="Vencido"?"status-overdue":s.status==="Completado"?"status-completed":""} key={s.id}>{s.status==="Vencido"?"⚠ ":""}{fmtDate(s.date)} · {typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name} · {s.status}{s.postponeReason&&<p>{s.postponeReason} · {s.postponeNotes}</p>}</article>)}</section>}</>
+              {staff&&<section><h2>Controles programados</h2>{d.slots.filter(s=>s.status!=="Completado").map(s=><article className={s.status==="Vencido"?"status-overdue":s.status==="Completado"?"status-completed":""} key={s.id}>{s.status==="Vencido"?"⚠ ":""}{fmtDate(s.date)} · {typeName(d,s.type)} · {d.results.find(b=>b.id===s.barber)?.name} · {s.status}{s.postponeReason&&<p>{s.postponeReason}{s.postponeNotes&&" · "+s.postponeNotes}</p>}</article>)}</section>}</>
             ) : tab === "Administración" && admin ? (
               <Admin d={d} month={month} mutate={mutate} />
             ) : staff ? (
@@ -430,17 +445,7 @@ export default function Page() {
                         <button onClick={() => F({ slot: s })}>Evaluar</button>
                       )}
                       {["Pendiente","Vencido"].includes(s.status)&&<details><summary>No se pudo realizar por ausencia del barbero</summary><form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);await mutate("postpone",{id:s.id,reason:f.get("reason"),notes:f.get("notes")});}}><label>Motivo<select name="reason"><option>Ocasión especial</option><option>Vacaciones</option><option>Otro</option></select></label><label>Descripción<input name="notes" required maxLength={500}/></label><button>Reprogramar</button></form></details>}
-                      {admin &&
-                        ["Pendiente", "Programado", "Vencido"].includes(
-                          s.status,
-                        ) && (
-                          <button
-                            className="quiet"
-                            onClick={()=>void mutate("cancel",{id:s.id})}
-                          >
-                            Cancelar
-                          </button>
-                        )}
+                      {["Pendiente", "Programado", "Vencido"].includes(s.status) && <PostponeControl id={s.id} mutate={mutate}/>}
                     </article>
                   ))}
               </>

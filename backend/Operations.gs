@@ -208,10 +208,12 @@ function dispatch_(db, q) {
   if(q.action==="postpone"){
     ensure_(staff,"Acceso denegado");
     const slot=db.get("slot",p.id),now=nowLocal_();
-    ensure_(slot&&["Pendiente","Vencido"].includes(slotState_(slot,now)),"El control ya fue atendido");
-    const reason=choice_(p.reason,["Ocasión especial","Vacaciones","Otro"]);
-    const notes=txt_(p.notes,500);
-    const next=new Date(now.slice(0,10)+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);
+    ensure_(slot&&["Programado","Pendiente","Vencido"].includes(slotState_(slot,now)),"El control ya fue atendido");
+    const reason=choice_(p.reason,["Ocasión especial","Vacaciones","Otro","Limpieza - hoy no tenía clientes","Tiempo de servicio - hoy no tenía clientes"]);
+    const noClients=reason==="Limpieza - hoy no tenía clientes"||reason==="Tiempo de servicio - hoy no tenía clientes";
+    const notes=noClients ? (p.notes ? txt_(p.notes,500) : "") : txt_(p.notes,500);
+    const start=slot.date>now.slice(0,10)?slot.date:now.slice(0,10);
+    const next=new Date(start+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);
     const schedule=db.get("schedule",slot.schedule);
     ensure_(schedule && !schedule.deleted, "La programación original ya no está disponible");
     const month=slot.date.slice(0,7), occupied=db.list("slot");
