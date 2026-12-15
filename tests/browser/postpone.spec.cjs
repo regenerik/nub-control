@@ -15,4 +15,16 @@ test('El administrador reprograma un control sin clientes desde su tarjeta',asyn
  await expect(page.getByRole('status')).toContainText('Cambio guardado');
  expect(db.get('slot','original').status).toBe('Reprogramado');
  expect(db.list('slot').filter(x=>x.replaces==='original')).toHaveLength(1);
+ const replacement=db.list('slot').find(x=>x.replaces==='original');
+ const futureCard=page.locator('article').filter({hasText:'Servicio en horario · b'}).filter({hasText:'Programado'});
+ const futureForm=futureCard.locator('details').filter({hasText:'No se puede evaluar ahora porque…'});
+ await expect(futureCard.getByText('No se pudo realizar por ausencia del barbero')).toHaveCount(0);
+ await futureForm.getByText('No se puede evaluar ahora porque…').click();
+ await futureForm.getByLabel('Motivo').selectOption('ausencia');
+ await futureForm.getByLabel('Motivo de la ausencia').selectOption({label:'Vacaciones'});
+ await futureForm.getByLabel('Describí el motivo').fill('Vacaciones');
+ await futureForm.getByRole('button',{name:'Reprogramar',exact:true}).click();
+ await expect.poll(()=>db.get('slot',replacement.id).status).toBe('Reprogramado');
+ expect(db.get('slot',replacement.id).postponeReason).toBe('Vacaciones');
+ expect(db.list('slot').filter(x=>x.replaces===replacement.id)).toHaveLength(1);
 });

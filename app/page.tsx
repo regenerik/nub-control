@@ -18,14 +18,16 @@ function Brand() {
 function PostponeControl({id,mutate}:{id:string;mutate:(action:string,data:Record<string,unknown>)=>Promise<boolean>}) {
   const [reason,setReason]=useState("");
   return <details><summary>No se puede evaluar ahora porque…</summary>
-    <form onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const f=new FormData(form);await mutate("postpone",{id,reason:f.get("reason"),notes:f.get("notes")||""});}}>
+    <form onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const f=new FormData(form);await mutate("postpone",{id,reason:reason==="ausencia"?f.get("absenceReason"):f.get("reason"),notes:f.get("notes")||""});}}>
       <label>Motivo<select name="reason" required value={reason} onChange={e=>setReason(e.target.value)}>
         <option value="">Elegí un motivo…</option>
         <option>Limpieza - hoy no tenía clientes</option>
         <option>Tiempo de servicio - hoy no tenía clientes</option>
+        <option value="ausencia">Ausencia del barbero</option>
         <option>Otro</option>
       </select></label>
-      {reason==="Otro"&&<label>Describí el motivo<input name="notes" required maxLength={500}/></label>}
+      {reason==="ausencia"&&<label>Motivo de la ausencia<select name="absenceReason" required defaultValue=""><option value="">Elegí un motivo…</option><option>Ocasión especial</option><option>Vacaciones</option><option>Otro</option></select></label>}
+      {(reason==="Otro"||reason==="ausencia")&&<label>Describí el motivo<input name="notes" required maxLength={500}/></label>}
       <button type="submit">Reprogramar</button>
     </form>
   </details>;
@@ -444,7 +446,6 @@ export default function Page() {
                       {["Pendiente","Vencido"].includes(s.status) && (
                         <button onClick={() => F({ slot: s })}>Evaluar</button>
                       )}
-                      {["Pendiente","Vencido"].includes(s.status)&&<details><summary>No se pudo realizar por ausencia del barbero</summary><form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);await mutate("postpone",{id:s.id,reason:f.get("reason"),notes:f.get("notes")});}}><label>Motivo<select name="reason"><option>Ocasión especial</option><option>Vacaciones</option><option>Otro</option></select></label><label>Descripción<input name="notes" required maxLength={500}/></label><button>Reprogramar</button></form></details>}
                       {["Pendiente", "Programado", "Vencido"].includes(s.status) && <PostponeControl id={s.id} mutate={mutate}/>}
                     </article>
                   ))}
