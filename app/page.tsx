@@ -74,7 +74,7 @@ export default function Page() {
       D(data);
       if (firstLoad.current) {
         firstLoad.current = false;
-        if (data.user.role === "Recepcionista") T("Agenda");
+        if (data.user.role !== "Barbero") T("Agenda");
       }
       if (deep.current) {
         const slot = data.slots.find((s) => s.id === deep.current);

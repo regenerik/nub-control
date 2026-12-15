@@ -58,7 +58,7 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       await expect(page.getByText('Desempeño mensual')).toBeHidden();
     } else {
       await expect(page.getByRole("heading", {
-        name: role === "Recepcionista" ? "Controles" : "Resumen",
+        name: "Controles",
         exact: true,
       })).toBeVisible();
     }
