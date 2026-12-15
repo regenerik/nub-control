@@ -49,12 +49,15 @@ for (const role of ["Barbero", "Recepcionista", "Administrador"]) {
       route.fulfill({ json: { ok: true, data: d } }),
     );
     await page.goto("/");
-    await expect(
-      page.getByRole("heading", {
+    if (role === "Barbero") {
+      await expect(page.locator('.barber-hero')).toBeVisible();
+      await expect(page.getByText('Desempeño mensual')).toBeHidden();
+    } else {
+      await expect(page.getByRole("heading", {
         name: role === "Recepcionista" ? "Agenda" : "Resumen",
         exact: true,
-      }),
-    ).toBeVisible();
+      })).toBeVisible();
+    }
     if (role === "Barbero") {
       await expect(page.getByText("Nivel 1 de 9")).toBeVisible();
       await expect(page.getByText("Tu ganancia por servicios hasta ahora")).toBeVisible();
